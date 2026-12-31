@@ -30,14 +30,21 @@ enum Gesture: Hashable, CaseIterable {
 struct ControlsView: View {
     @Bindable var model: AppModel
     @State var open: Gesture?
+    @State var hotkey: UUID?
     static let width: CGFloat = 360
 
     var body: some View {
         Group {
             if let open {
                 GesturePage(model: model, gesture: open) { self.open = nil }
+            } else if let hotkey {
+                HotkeyPage(model: model, id: hotkey) {
+                    self.hotkey = nil
+                    model.recorder.stop()
+                    model.tools.hotkeys.removeAll(where: \.isEmpty) // Eklenip hiç doldurulmayanlar.
+                }
             } else {
-                OverviewPage(model: model) { open = $0 }
+                OverviewPage(model: model, open: { open = $0 }, openHotkey: { hotkey = $0 })
             }
         }
         .padding(18)
@@ -50,6 +57,7 @@ struct ControlsView: View {
 private struct OverviewPage: View {
     @Bindable var model: AppModel
     let open: (Gesture) -> Void
+    let openHotkey: (UUID) -> Void
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var confirmReset = false
@@ -77,7 +85,7 @@ private struct OverviewPage: View {
             } else {
                 // Küçük ekranda sığmayan kısım kayar; alttaki düğmeler hep görünür.
                 ScrollView {
-                    ToolsPage(model: model).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { toolsHeight = $0 }
+                    ToolsPage(model: model, openHotkey: openHotkey).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { toolsHeight = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(height: min(toolsHeight, Self.tallest))
@@ -208,14 +216,7 @@ private struct GesturePage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 8) {
-                Button(action: back) {
-                    Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)).frame(width: 26, height: 26).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(t("Geri", "Back"))
-                Text(gesture.title).font(.title3.weight(.semibold))
-                Spacer()
+            PageHeader(title: gesture.title, back: back) {
                 if isChanged { Button(t("Varsayılana dön", "Restore default"), action: reset).controlSize(.small) }
             }
             switch gesture {
@@ -303,6 +304,25 @@ private struct GesturePage: View {
     }
 }
 
+struct PageHeader<Trailing: View>: View {
+    let title: String
+    let back: () -> Void
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: back) {
+                Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)).frame(width: 26, height: 26).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(t("Geri", "Back"))
+            Text(title).font(.title3.weight(.semibold))
+            Spacer()
+            trailing
+        }
+    }
+}
+
 struct Hint: View {
     let text: String
     init(_ text: String) { self.text = text }
@@ -334,7 +354,7 @@ private struct DialRow: View {
 
 // MARK: - İşlem seçimi
 
-private struct ActionEditor: View {
+struct ActionEditor: View {
     let model: AppModel
     let title: String
     let symbol: String
@@ -357,9 +377,7 @@ private struct ActionEditor: View {
             details
             if action.kind.needsLoginWindow, model.permission != .granted { PermissionNote(model: model) }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .modifier(CardStyle())
         .task(id: action.kind) {
             switch action.kind.need {
             case .shortcut: shortcuts = await Self.loadShortcuts()

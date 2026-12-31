@@ -45,6 +45,7 @@ final class Hotkeys {
 
     /// macOS'in kendisinin kullandığı (Spotlight, ekran görüntüsü…) kısayollar bize hiç ulaşmaz.
     static func isUsedBySystem(_ shortcut: Shortcut) -> Bool {
+        if isUnlisted(shortcut) { return true }
         var list: Unmanaged<CFArray>?
         guard CopySymbolicHotKeys(&list) == noErr, let keys = list?.takeRetainedValue() as? [[String: Any]] else { return false }
         return keys.contains { key in
@@ -52,6 +53,14 @@ final class Hotkeys {
                 && (key[kHISymbolicHotKeyCode] as? Int) == Int(shortcut.key)
                 && (key[kHISymbolicHotKeyModifiers] as? Int) == Int(shortcut.modifiers.carbon)
         }
+    }
+}
+
+private extension Hotkeys {
+    /// macOS'in listesinde olmayan ama onun olan tuşlar: kilitle, oturumu kapat, zorla çıkış.
+    static func isUnlisted(_ shortcut: Shortcut) -> Bool {
+        if Int(shortcut.key) == kVK_Escape { return shortcut.modifiers.isSuperset(of: [.command, .option]) }
+        return shortcut.key == KeyLayout.key(for: "q") && [[.control, .command], [.shift, .command], [.option, .shift, .command]].contains(shortcut.modifiers)
     }
 }
 
@@ -124,7 +133,7 @@ enum KeyLayout {
 @MainActor
 @Observable
 final class ShortcutRecorder {
-    enum Field { case search, clipboard }
+    enum Field: Equatable { case search, clipboard, hotkey(UUID) }
 
     private(set) var field: Field?
     fileprivate(set) var warning: String?
@@ -161,7 +170,7 @@ final class ShortcutRecorder {
 struct ShortcutField: View {
     let field: ShortcutRecorder.Field
     @Binding var shortcut: Shortcut?
-    let taken: Shortcut?
+    let taken: Set<Shortcut>
     let recorder: ShortcutRecorder
 
     private var isRecording: Bool { recorder.field == field }
@@ -183,8 +192,13 @@ struct ShortcutField: View {
                         .accessibilityLabel(t("Kısayolu kaldır", "Remove shortcut"))
                 }
             }
-            if isRecording, let warning = recorder.warning {
-                Text(warning).font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            if isRecording {
+                if let warning = recorder.warning {
+                    Text(warning).font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    // Başkasının aldığı tuşlar bize hiç ulaşmaz, o yüzden basılınca uyarılamaz.
+                    Hint(t("Basınca burada bir şey değişmiyorsa o tuşları macOS veya başka bir uygulama kullanıyor.", "If nothing changes here when you press keys, macOS or another app already uses them."))
+                }
             }
         }
     }
@@ -192,12 +206,14 @@ struct ShortcutField: View {
     private func record(_ event: NSEvent) {
         let new = Shortcut(key: event.keyCode, Shortcut.Modifiers(event.modifierFlags))
         if new.key == UInt16(kVK_Escape), new.modifiers.isEmpty { return recorder.stop() }
-        if new == taken {
-            recorder.warning = t("\(new.title) Panel'in öbür aracında kullanılıyor.", "Panel's other tool already uses \(new.title).")
+        if taken.contains(new) {
+            recorder.warning = t("\(new.title) Panel'de başka bir işe bağlı.", "Panel already uses \(new.title) for something else.")
         } else if let problem = new.problem {
-            recorder.warning = problem == .needsModifier
-                ? t("⌘, ⌃ veya ⌥ ile birlikte bas.", "Use it with ⌘, ⌃ or ⌥.")
-                : t("\(new.title) uygulamaların içinde kullanılıyor. ⇧, ⌃ veya ⌥ de ekle.", "Apps use \(new.title) themselves. Add ⇧, ⌃ or ⌥.")
+            recorder.warning = switch problem {
+            case .needsModifier: t("⌘, ⌃ veya ⌥ ile birlikte bas.", "Use it with ⌘, ⌃ or ⌥.")
+            case .usedByApps: t("\(new.title) uygulamaların içinde kullanılıyor. ⇧, ⌃ veya ⌥ de ekle.", "Apps use \(new.title) themselves. Add ⇧, ⌃ or ⌥.")
+            case .typesCharacter: t("\(new.title) yazarken karakter çıkarır. ⌃ veya ⌘ de ekle.", "\(new.title) types a character. Add ⌃ or ⌘.")
+            }
         } else if Hotkeys.isUsedBySystem(new) {
             recorder.warning = t("\(new.title) macOS'e ait. Başka bir kısayol seç.", "macOS uses \(new.title). Choose another shortcut.")
         } else {

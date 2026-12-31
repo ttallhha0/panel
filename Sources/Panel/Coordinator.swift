@@ -138,6 +138,8 @@ final class Coordinator {
         }
     }
 
+    private var confirming: (kind: ActionKind, time: TimeInterval)?
+
     private func finish(_ trigger: Trigger, _ outcome: Actions.Outcome) {
         switch outcome {
         case .done(nil):
@@ -145,6 +147,33 @@ final class Coordinator {
         case .done(let text?):
             hud.show(.action(trigger, action(for: trigger), 1, text))
             hud.dismiss(after: 1.4)
+        case .failed, .needsPermission:
+            explain(outcome)
+        }
+    }
+
+    /// Klavye kısayoluyla çalışan iş. Açılan uygulama ya da site zaten görünür, ayrıca yazılmaz.
+    func run(_ action: ActionConfig) {
+        // Yanlışlıkla basılan bir tuş Mac'i kapatmasın: geri alınamayan işler ikinci basışı bekler.
+        if action.kind.isDrastic {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard let first = confirming, first.kind == action.kind, now - first.time < 2.5 else {
+                confirming = (action.kind, now)
+                return notify(symbol: action.kind.symbol, t("\(action.title): bir kez daha bas", "\(action.title): press again"))
+            }
+            confirming = nil
+        }
+        let outcome = perform(action)
+        guard case .done(let text) = outcome else { return explain(outcome) }
+        if let text, action.kind.need == .nothing || action.kind.need == .amount || action.kind.need == .shortcut {
+            notify(symbol: action.kind.symbol, text)
+        }
+    }
+
+    private func explain(_ outcome: Actions.Outcome) {
+        switch outcome {
+        case .done:
+            break
         case .failed(let text):
             hud.show(.message(symbol: "exclamationmark.triangle.fill", text))
             hud.dismiss(after: 1.8)

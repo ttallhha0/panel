@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         coordinator.onPermissionNeeded = { [weak self] in self?.showControls() }
         coordinator.start()
         tools.notify = { [weak self] in self?.coordinator.notify(symbol: $0, $1) }
+        tools.run = { [weak self] in self?.coordinator.run($0) }
         tools.start()
         NSApp.mainMenu = Self.editMenu()
 
@@ -28,9 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         popover.contentViewController = controls()
 
         // Yenilikleri bir kez göster; kopyalama kısayolunu da kullanıcı burada seçer.
-        if UserDefaults.standard.integer(forKey: "welcomed") < 5 {
+        if UserDefaults.standard.integer(forKey: "welcomed") < 6 {
             let isNew = UserDefaults.standard.object(forKey: "welcomed") == nil
-            UserDefaults.standard.set(5, forKey: "welcomed")
+            UserDefaults.standard.set(6, forKey: "welcomed")
             coordinator.model.tab = isNew ? .gestures : .tools
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.showControls() }
         }

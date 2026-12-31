@@ -28,7 +28,7 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
     /// Harf ve rakam olmayan, tek ⌘ ile de serbest olan tuş: boşluk.
     private static let space: UInt16 = 49
 
-    public enum Problem: Equatable, Sendable { case needsModifier, usedByApps }
+    public enum Problem: Equatable, Sendable { case needsModifier, usedByApps, typesCharacter }
 
     /// Global kısayol o tuşu bütün uygulamalardan alır; ⌘C gibi bir şey seçilirse kopyalama her yerde bozulur.
     public var problem: Problem? {
@@ -36,7 +36,7 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
         if modifiers.isDisjoint(with: [.command, .control, .option]) { return .needsModifier }
         if modifiers == .command, key != Self.space { return .usedByApps }
         // ⌥ ile harfler @, # gibi karakterler yazar.
-        if modifiers.isSubset(of: [.option, .shift]), key != Self.space { return .usedByApps }
+        if modifiers.isSubset(of: [.option, .shift]), key != Self.space { return .typesCharacter }
         return nil
     }
 }
@@ -66,6 +66,23 @@ public enum WebEngine: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// Kullanıcının bir işe bağladığı klavye kısayolu.
+public struct Hotkey: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var shortcut: Shortcut?
+    public var action: ActionConfig
+
+    public init(id: UUID = UUID(), shortcut: Shortcut? = nil, action: ActionConfig) {
+        self.id = id
+        self.shortcut = shortcut
+        self.action = action
+    }
+
+    public var isReady: Bool { shortcut != nil && action.isReady }
+    /// Tuşu da işi de seçilmemiş; saklamaya değmez.
+    public var isEmpty: Bool { shortcut == nil && !action.isReady }
+}
+
 public struct ToolsConfig: Codable, Equatable, Sendable {
     public var searchEnabled = true
     public var searchShortcut: Shortcut? = .commandSpace
@@ -80,6 +97,8 @@ public struct ToolsConfig: Codable, Equatable, Sendable {
     /// Panel'in panoya koyduğu fotoğraf ilk ⌘V'den sonra panodan kalkar.
     public var pastesPhotosOnce = true
 
+    public var hotkeys: [Hotkey] = []
+
     /// Uyanık kalma süresi, dakika. 0: kapatana kadar.
     public var awakeMinutes = 0
     public var awakeLetsDisplaySleep = false
@@ -88,7 +107,18 @@ public struct ToolsConfig: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case searchEnabled, searchShortcut, engine, clipboardEnabled, clipboardShortcut, pastesDirectly, copiesScreenshots, pastesPhotosOnce
-        case awakeMinutes, awakeLetsDisplaySleep
+        case awakeMinutes, awakeLetsDisplaySleep, hotkeys
+    }
+
+    /// Bir kısayolu iki işe birden vermemek için: `except` dışındaki her kısayol.
+    public func usedShortcuts(except: Shortcut?) -> Set<Shortcut> {
+        Set(([searchShortcut, clipboardShortcut] + hotkeys.map(\.shortcut)).compactMap { $0 }.filter { $0 != except })
+    }
+
+    /// Okunamayan tek bir kısayol öbürlerini de götürmesin.
+    private struct Readable: Decodable {
+        let hotkey: Hotkey?
+        init(from decoder: Decoder) { hotkey = try? Hotkey(from: decoder) }
     }
 
     // Kısayolu kaldırmak "yok" olarak kaydedilir, yoksa sonraki açılışta varsayılan geri gelirdi.
@@ -102,6 +132,7 @@ public struct ToolsConfig: Codable, Equatable, Sendable {
         try c.encode(pastesDirectly, forKey: .pastesDirectly)
         try c.encode(copiesScreenshots, forKey: .copiesScreenshots)
         try c.encode(pastesPhotosOnce, forKey: .pastesPhotosOnce)
+        try c.encode(hotkeys, forKey: .hotkeys)
         try c.encode(awakeMinutes, forKey: .awakeMinutes)
         try c.encode(awakeLetsDisplaySleep, forKey: .awakeLetsDisplaySleep)
     }
@@ -120,6 +151,9 @@ public struct ToolsConfig: Codable, Equatable, Sendable {
         read(.pastesDirectly, &pastesDirectly)
         read(.copiesScreenshots, &copiesScreenshots)
         read(.pastesPhotosOnce, &pastesPhotosOnce)
+        var stored: [Readable] = []
+        read(.hotkeys, &stored)
+        hotkeys = stored.compactMap(\.hotkey)
         read(.awakeMinutes, &awakeMinutes)
         read(.awakeLetsDisplaySleep, &awakeLetsDisplaySleep)
     }

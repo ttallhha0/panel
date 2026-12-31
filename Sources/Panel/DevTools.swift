@@ -230,6 +230,42 @@ enum DevTools {
         }
     }
 
+    /// Kullanıcının bağladığı kısayollar, gerçek tuş basışlarıyla. İşler sahte: hiçbir şey gerçekten açılmaz, kapanmaz.
+    private static func hotkeys(_ model: AppModel, _ tools: Tools, _ press: (UInt16, CGEventFlags) -> Void, _ check: (String, Bool) -> Void) {
+        let coordinator = Coordinator(model: model)
+        var performed: [ActionKind] = []
+        coordinator.perform = { performed.append($0.kind); return $0.kind == .openURL ? .failed("Adres açılamadı") : .done("Yapıldı") }
+        tools.run = coordinator.run
+        let flags: CGEventFlags = [.maskControl, .maskAlternate, .maskShift]
+        func keys(_ key: UInt16) -> Shortcut { Shortcut(key: key, [.control, .option, .shift]) }
+        func messageShown() -> Bool { NSApp.windows.contains { $0.isVisible && $0 is NSPanel } }
+        /// Basar, bu basışla çalışan işleri verir.
+        func result(_ key: UInt16) -> [ActionKind] { performed = []; press(key, flags); pump(0.25); return performed }
+
+        model.tools.hotkeys = [
+            Hotkey(shortcut: keys(40), action: .init(.openApp, target: "/System/Applications/Calculator.app")), Hotkey(shortcut: keys(38), action: .init(.darkMode)),
+            Hotkey(shortcut: keys(4), action: .init(.shutDown)), Hotkey(shortcut: keys(5), action: .init(.openURL)), Hotkey(action: .init(.muteMic)),
+            Hotkey(shortcut: keys(3), action: .init(.openURL, target: "example.com")),
+        ]
+        check("kısayol uygulamayı açar, ayrıca yazmaz", result(40) == [.openApp] && !messageShown())
+        check("kısayol işi yapar, sonucu yazar", result(38) == [.darkMode] && messageShown())
+        check("adresi yazılmamış kısayol çalışmaz", result(5).isEmpty)
+        pump(1.8)
+        check("olmayan iş söylenir", result(3) == [.openURL] && messageShown())
+        check("kapatma ilk basışta sorar", result(4).isEmpty && messageShown())
+        check("kapatma ikinci basışta çalışır", result(4) == [.shutDown])
+        check("sonraki basış yine sorar", result(4).isEmpty)
+        pump(2.6)
+        check("geç kalan ikinci basış sayılmaz", result(4).isEmpty)
+        model.recorder.start(.hotkey(UUID())) { _ in }
+        check("tuş seçerken kısayollar susar", result(40).isEmpty)
+        model.recorder.stop()
+        check("seçim bitince geri gelir", result(40) == [.openApp])
+        model.tools.hotkeys = []
+        check("silinen kısayol çalışmaz", result(40).isEmpty)
+        pump(1.8)
+    }
+
     private static func system() {
         NSApp.finishLaunching()
         func check(_ name: String, _ passed: Bool) { print(passed ? "✓" : "✗ HATA", name) }
@@ -243,6 +279,10 @@ enum DevTools {
         }
         check("tuş adları", KeyLayout.name(of: 8) == "C" && KeyLayout.key(for: "v") == 9 && Shortcut.commandSpace.title == "⌘ Boşluk")
         check("⇧⌘4 macOS'in", Hotkeys.isUsedBySystem(Shortcut(key: 21, [.command, .shift])))
+        if let q = KeyLayout.key(for: "q") {
+            check("⇧⌘Q ve ⌃⌘Q macOS'in", Hotkeys.isUsedBySystem(Shortcut(key: q, [.command, .shift])) && Hotkeys.isUsedBySystem(Shortcut(key: q, [.command, .control])))
+            check("⌃⌥Q serbest", !Hotkeys.isUsedBySystem(Shortcut(key: q, [.control, .option])))
+        }
         print("  ⌘ Boşluk macOS'te açık mı:", Hotkeys.isUsedBySystem(.commandSpace))
 
         let root = FileManager.default.temporaryDirectory.appending(path: "panel-system-\(UUID().uuidString)")
@@ -256,6 +296,7 @@ enum DevTools {
         let store = ClipboardStore(folder: root, board: board)
         let tools = Tools(model: model, clipboard: store, screenshots: ScreenshotWatcher())
         tools.start()
+        hotkeys(model, tools, press, check)
         press(49, [.maskControl, .maskAlternate, .maskShift, .maskCommand])
         pump(0.3)
         check("kısayol arama çubuğunu açıyor", tools.launcher.isOpen)
@@ -489,11 +530,19 @@ enum DevTools {
         settings.tools.clipboardEnabled = true
         settings.clipboardCount = { 12 }
         settings.showsPreview = false
+        func hotkey(_ letter: String, _ action: ActionConfig) -> Hotkey { Hotkey(shortcut: KeyLayout.key(for: letter).map { Shortcut(key: $0, [.control, .option]) }, action: action) }
+        settings.tools.hotkeys = [
+            hotkey("m", .init(.openApp, target: "/System/Applications/Music.app")), hotkey("y", .init(.openURL, target: "youtube.com")), hotkey("d", .init(.darkMode)),
+        ]
         shoot(settings, nil, "\(folder)/araclar-dolu.png")
+        shoot(settings, nil, "\(folder)/kisayol.png", hotkey: settings.tools.hotkeys[0].id)
+        let new = Hotkey(action: .init(.openApp))
+        settings.tools.hotkeys.append(new)
+        shoot(settings, nil, "\(folder)/kisayol-yeni.png", hotkey: new.id)
     }
 
-    private static func shoot(_ model: AppModel, _ page: Gesture?, _ path: String) {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: ControlsView(model: model, open: page)))
+    private static func shoot(_ model: AppModel, _ page: Gesture?, _ path: String, hotkey: UUID? = nil) {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: ControlsView(model: model, open: page, hotkey: hotkey)))
         window.title = "Panel"
         window.isReleasedWhenClosed = false
         window.center()

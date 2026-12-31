@@ -2,13 +2,15 @@ import AppKit
 import Carbon.HIToolbox
 import PanelCore
 
-/// Arama çubuğu, son kopyalananlar ve ekran görüntüsünü ayarlara göre açıp kapatır.
+/// Arama çubuğunu, son kopyalananları, ekran görüntüsünü ve klavye kısayollarını ayarlara göre açıp kapatır.
 @MainActor
 final class Tools {
     let launcher: Launcher
     private let model: AppModel
     private let clipboard: ClipboardStore
     private let screenshots: ScreenshotWatcher
+    /// Kullanıcının kısayoluna bağladığı iş.
+    var run: (ActionConfig) -> Void = { _ in }
     /// Göstergede kısa bir bilgi.
     var notify: (_ symbol: String, _ text: String) -> Void = { _, _ in }
 
@@ -54,6 +56,9 @@ final class Tools {
             }
             if tools.clipboardEnabled, let shortcut = tools.clipboardShortcut {
                 shortcuts.append((shortcut, { [weak self] in self?.launcher.toggle(.clipboard) }))
+            }
+            for hotkey in tools.hotkeys where hotkey.action.isReady {
+                if let shortcut = hotkey.shortcut { shortcuts.append((shortcut, { [weak self] in self?.run(hotkey.action) })) }
             }
         }
         Hotkeys.shared.set(shortcuts)

@@ -119,7 +119,8 @@ import Testing
         #expect(Shortcut(key: 8, [.command, .shift]).problem == nil) // ⇧⌘C
         #expect(Shortcut(key: 9, [.control, .option]).problem == nil)
         #expect(Shortcut(key: 8, .command).problem == .usedByApps) // ⌘C
-        #expect(Shortcut(key: 12, .option).problem == .usedByApps) // ⌥Q = @
+        #expect(Shortcut(key: 12, .option).problem == .typesCharacter) // ⌥Q = @
+        #expect(Shortcut(key: 12, [.option, .shift]).problem == .typesCharacter)
         #expect(Shortcut(key: 49, .option).problem == nil) // ⌥Boşluk
         #expect(Shortcut(key: 8, .shift).problem == .needsModifier)
         #expect(Shortcut(key: 96, []).problem == nil) // F5
@@ -134,6 +135,7 @@ import Testing
         config.pastesPhotosOnce = false
         config.awakeMinutes = 60
         config.awakeLetsDisplaySleep = true
+        config.hotkeys = [Hotkey(shortcut: Shortcut(key: 1, [.control, .option]), action: .init(.openApp, target: "/A.app")), Hotkey(action: .init(.darkMode))]
         #expect(try JSONDecoder().decode(ToolsConfig.self, from: JSONEncoder().encode(config)) == config)
         #expect(try JSONDecoder().decode(ToolsConfig.self, from: Data("{}".utf8)) == ToolsConfig())
         let broken = try JSONDecoder().decode(ToolsConfig.self, from: Data(#"{"engine":"altavista","pastesDirectly":true}"#.utf8))
@@ -177,5 +179,32 @@ import Testing
         _ = history.add(ClipEntry(kind: .text, text: "elma", fingerprint: "b"))
         #expect(history.search("image").isEmpty)
         #expect(history.search("image", in: { $0.kind == .image ? "\($0.text) Image" : $0.text }).map(\.fingerprint) == ["a"])
+    }
+}
+
+@Suite struct HotkeyTests {
+    @Test func readiness() {
+        let keys = Shortcut(key: 1, [.control, .option])
+        #expect(Hotkey(action: .init(.openApp)).isEmpty)
+        #expect(!Hotkey(shortcut: keys, action: .init(.openApp)).isReady && !Hotkey(shortcut: keys, action: .init(.openApp)).isEmpty)
+        #expect(Hotkey(shortcut: keys, action: .init(.darkMode)).isReady)
+        #expect(!Hotkey(action: .init(.darkMode)).isReady)
+    }
+
+    @Test func oneShortcutOneJob() {
+        var config = ToolsConfig()
+        let a = Shortcut(key: 1, [.control, .option]), b = Shortcut(key: 2, [.control, .option])
+        config.hotkeys = [Hotkey(shortcut: a, action: .init(.darkMode)), Hotkey(shortcut: b, action: .init(.muteMic)), Hotkey(action: .init(.none))]
+        #expect(config.usedShortcuts(except: a) == [.commandSpace, b])
+        #expect(config.usedShortcuts(except: config.searchShortcut) == [a, b])
+        #expect(config.usedShortcuts(except: nil) == [.commandSpace, a, b])
+    }
+
+    /// Daha yeni bir sürümde eklenen bir iş, eski sürümde yalnızca kendi satırını kaybettirir.
+    @Test func unreadableHotkeyDoesNotTakeOthers() throws {
+        var config = ToolsConfig()
+        config.hotkeys = [Hotkey(shortcut: .commandSpace, action: .init(.darkMode)), Hotkey(action: .init(.muteMic))]
+        let text = String(decoding: try JSONEncoder().encode(config), as: UTF8.self).replacingOccurrences(of: "muteMic", with: "gelecekteki")
+        #expect(try JSONDecoder().decode(ToolsConfig.self, from: Data(text.utf8)).hotkeys == [config.hotkeys[0]])
     }
 }

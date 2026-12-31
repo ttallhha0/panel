@@ -5,6 +5,7 @@ import SwiftUI
 /// Ayarların "Araçlar" bölümü.
 struct ToolsPage: View {
     @Bindable var model: AppModel
+    let openHotkey: (UUID) -> Void
     @State private var confirmClear = false
     @State private var count = 0
 
@@ -13,7 +14,7 @@ struct ToolsPage: View {
             card(t("Arama çubuğu", "Search bar"), "magnifyingglass", isOn: $model.tools.searchEnabled) {
                 Hint(t("Hesap yap, uygulama aç veya web'de ara.", "Calculate, open apps or search the web."))
                 if model.tools.searchEnabled {
-                    ShortcutField(field: .search, shortcut: $model.tools.searchShortcut, taken: model.tools.clipboardShortcut, recorder: model.recorder)
+                    ShortcutField(field: .search, shortcut: $model.tools.searchShortcut, taken: model.tools.usedShortcuts(except: model.tools.searchShortcut), recorder: model.recorder)
                     if let shortcut = model.tools.searchShortcut, Hotkeys.isUsedBySystem(shortcut) {
                         HStack(alignment: .firstTextBaseline) {
                             Hint(t("\(shortcut.title) şu an Spotlight'ta. Klavye Kısayolları → Spotlight'tan kapatınca Panel'e geçer.",
@@ -34,7 +35,7 @@ struct ToolsPage: View {
                 ShortcutField(field: .clipboard, shortcut: Binding(get: { model.tools.clipboardShortcut }, set: {
                     model.tools.clipboardShortcut = $0
                     if $0 != nil { model.tools.clipboardEnabled = true }
-                }), taken: model.tools.searchShortcut, recorder: model.recorder)
+                }), taken: model.tools.usedShortcuts(except: model.tools.clipboardShortcut), recorder: model.recorder)
                 if model.tools.clipboardEnabled {
                     Toggle(t("Seçince doğrudan yapıştır", "Paste right after choosing"), isOn: $model.tools.pastesDirectly).toggleStyle(.checkbox)
                         .onChange(of: model.tools.pastesDirectly) { _, on in if on, !model.canPaste { Tools.requestPasting() } }
@@ -55,6 +56,7 @@ struct ToolsPage: View {
                 }
             }
 
+            hotkeysCard
             awakeCard
 
             card(t("Ekran görüntüsü", "Screenshots"), "camera.viewfinder", isOn: $model.tools.copiesScreenshots) {
@@ -84,6 +86,30 @@ struct ToolsPage: View {
         .onAppear { count = model.clipboardCount() }
     }
 
+    private var hotkeysCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Label(t("Klavye kısayolları", "Keyboard shortcuts"), systemImage: "keyboard").fontWeight(.medium)
+                Spacer()
+                Button(t("Ekle", "Add")) {
+                    let new = Hotkey(action: .init(.openApp))
+                    model.tools.hotkeys.append(new)
+                    openHotkey(new.id)
+                }
+                .controlSize(.small)
+            }
+            if model.tools.hotkeys.isEmpty {
+                Hint(t("İstediğin tuşlara uygulama, site veya başka bir işlem bağla.", "Give any keys an app, a website or another action."))
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(model.tools.hotkeys) { hotkey in HotkeyRow(hotkey: hotkey) { openHotkey(hotkey.id) } }
+                }
+                .padding(.horizontal, -6)
+            }
+        }
+        .modifier(CardStyle())
+    }
+
     private var awakeCard: some View {
         let awake = KeepAwake.shared
         return card(t("Uyanık kal", "Keep awake"), "cup.and.saucer", isOn: Binding(get: { awake.isOn }, set: { awake.set($0) })) {
@@ -108,12 +134,19 @@ struct ToolsPage: View {
             }
             content()
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .modifier(CardStyle())
     }
 
     private func open(_ pane: String) {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:\(pane)")!)
+    }
+}
+
+struct CardStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
     }
 }

@@ -84,7 +84,7 @@ final class AppModel {
     }
 
     var needsPermission: Bool {
-        permission != .granted && config.activeActions.contains { $0.kind.needsLoginWindow }
+        permission != .granted && (config.activeActions + tools.hotkeys.filter(\.isReady).map(\.action)).contains { $0.kind.needsLoginWindow }
     }
 
     func refreshLevels() {

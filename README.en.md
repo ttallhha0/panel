@@ -2,7 +2,7 @@
 
 [Türkçe](README.md) · **English**
 
-Panel turns the edges and corners of your MacBook trackpad into shortcuts. Slide a finger along an edge or rest it in a corner to change the volume, skip through a video, open an app or lock your Mac. You choose what each gesture does. It also comes with a search bar, clipboard history, screenshots you can paste right away, and a switch that keeps your Mac awake. Panel works in English and Turkish.
+Panel turns the edges and corners of your MacBook trackpad into shortcuts. Slide a finger along an edge or rest it in a corner to change the volume, skip through a video, open an app or lock your Mac. You choose what each gesture does. It also comes with a search bar, clipboard history, keyboard shortcuts for anything you like, screenshots you can paste right away, and a switch that keeps your Mac awake. Panel works in English and Turkish.
 
 These are the gestures you start with:
 
@@ -98,6 +98,14 @@ Choose a shortcut under Tools first; Panel starts saving copies from then on. Pr
 - ⌘1 – ⌘9 choose one of the first nine items. ⌥⌫ removes the selected item.
 - With "Paste right after choosing" on, you don't need ⌘V. macOS asks for the Accessibility permission for this.
 - The list stays on your Mac and isn't encrypted. Copies that password managers mark as private aren't saved, but a password you copy from somewhere else is. You can remove it from the list.
+
+### Keyboard shortcuts
+
+Click "Add", press the keys you want, then choose what they do. A shortcut can open an app, website, file or shortcut from the Shortcuts app, or run any of the actions above. For example, ⌃⌥M could open Music and ⌃⌥Y could open YouTube.
+
+- A shortcut works in every app and takes those keys away from apps. Apps rarely use keys that start with ⌃⌥.
+- You can't choose keys that macOS uses. If nothing changes when you press keys while choosing, macOS or another app already uses them.
+- If a shortcut shuts down or restarts your Mac or quits all apps, you need to press it twice in a row.
 
 ### Keep awake
 

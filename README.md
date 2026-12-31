@@ -2,7 +2,7 @@
 
 **Türkçe** · [English](README.en.md)
 
-MacBook trackpad'inin kenarlarını ve köşelerini kısayola çevirir. Parmağını kenardan kaydırır ya da bir köşede kısa süre tutarsın; ses değişir, video sarılır, uygulama açılır, Mac kilitlenir. Hangi hareketin ne yapacağını sen seçersin. Yanında bir arama çubuğu, son kopyaladıklarının listesi, ekran görüntüsünü doğrudan yapıştırma ve Mac'i uyanık tutma da gelir. Türkçe ve İngilizce çalışır.
+MacBook trackpad'inin kenarlarını ve köşelerini kısayola çevirir. Parmağını kenardan kaydırır ya da bir köşede kısa süre tutarsın; ses değişir, video sarılır, uygulama açılır, Mac kilitlenir. Hangi hareketin ne yapacağını sen seçersin. Yanında bir arama çubuğu, son kopyaladıklarının listesi, istediğin işe bağladığın klavye kısayolları, ekran görüntüsünü doğrudan yapıştırma ve Mac'i uyanık tutma da gelir. Türkçe ve İngilizce çalışır.
 
 Kurulduğunda hareketler şöyle gelir:
 
@@ -98,6 +98,14 @@ Ayarların üstündeki **Araçlar** bölümünden açıp kapatırsın.
 - ⌘1 – ⌘9 ilk dokuz öğeyi doğrudan seçer, ⌥⌫ seçili öğeyi siler.
 - "Seçince doğrudan yapıştır" açıksa ⌘V'ye gerek kalmaz. macOS bunun için Erişilebilirlik izni ister.
 - Liste yalnızca senin Mac'inde, şifrelenmeden durur. Parola yöneticilerinin gizli diye işaretlediği kopyalar kaydedilmez, ama bir parolayı başka bir yerden kopyalarsan listeye girer. Oradan silebilirsin.
+
+### Klavye kısayolları
+
+"Ekle"ye bas, tuşları seç, ne yapacağını seç. Uygulama, site, dosya veya kestirme açabilir, yukarıdaki işlemlerden herhangi birini yapabilir. Örneğin ⌃⌥M Müzik'i, ⌃⌥Y YouTube'u açsın.
+
+- Kısayol hangi uygulamada olursan ol çalışır ve o tuşları uygulamalardan alır. ⌃⌥ ile başlayan tuşları uygulamalar pek kullanmaz.
+- macOS'in kendi tuşları seçilemez. Tuş seçerken basınca bir şey değişmiyorsa o tuşları macOS veya başka bir uygulama kullanıyordur.
+- Mac'i kapatan, yeniden başlatan veya tüm uygulamaları kapatan kısayola arka arkaya iki kez basman gerekir.
 
 ### Uyanık kal
 
