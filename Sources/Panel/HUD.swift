@@ -7,8 +7,10 @@ import SwiftUI
 @Observable
 final class HUDModel {
     enum Content: Equatable {
-        case level(Level, Double, muted: Bool)
-        case action(SwipeAction, Double, String)
+        case level(Dial, Double, muted: Bool)
+        case action(Trigger, ActionConfig, Double, String)
+        case seek(from: Double, to: Double, duration: Double)
+        case message(symbol: String, String)
     }
     var content = Content.level(.brightness, 0, muted: false)
     var expanded = false
@@ -69,20 +71,31 @@ struct HUDView: View {
             Spacer()
             Text("%\(Int((value * 100).rounded()))")
                 .font(.system(size: 14, weight: .semibold).monospacedDigit())
-        case .action(let action, _, _):
+        case .action(let trigger, let action, _, _):
             // Simge, parmağın gittiği uçta durur.
-            let icon = Image(systemName: action.symbol)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(action.tint)
-            if action == .quitApps { Spacer(); icon } else { icon; Spacer() }
+            let icon = ActionIcon(action: action, size: 17).foregroundStyle(action.kind.tint)
+            if trigger.fillsFromLeading { Spacer(); icon } else { icon; Spacer() }
+        case .seek(let from, let to, _):
+            Image(systemName: to < from ? "backward.fill" : "forward.fill")
+                .font(.system(size: 15, weight: .semibold))
+            Spacer()
+            Text((to < from ? "−" : "+") + Seek.clock(abs(to - from)))
+                .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                .fixedSize()
+        case .message(let symbol, _):
+            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+            Spacer()
         }
     }
 
     @ViewBuilder private var bar: some View {
         switch hud.content {
-        case .level(.brightness, let value, _): LightBar(value: value)
         case .level(.volume, let value, let muted): SoundBars(value: value).opacity(muted ? 0.35 : 1)
-        case .action(let action, let progress, let text): ActionBar(action: action, progress: progress, text: text)
+        case .level(_, let value, _): LightBar(value: value)
+        case .action(let trigger, let action, let progress, let text):
+            ActionBar(trigger: trigger, tint: action.kind.tint, progress: progress, text: text)
+        case .seek(let from, let to, let duration): SeekBar(from: from, to: to, duration: duration)
+        case .message(_, let text): Text(text).font(.system(size: 13, weight: .medium)).frame(maxHeight: .infinity)
         }
     }
 }
@@ -131,22 +144,26 @@ private struct SoundBars: View {
 
 /// Parmakla birlikte, parmağın gittiği yöne dolar.
 private struct ActionBar: View {
-    let action: SwipeAction
+    let trigger: Trigger
+    let tint: Color
     let progress: Double
     let text: String
 
     var body: some View {
         GeometryReader { geo in
-            let alignment: Alignment = action == .quitApps ? .leading : .trailing
+            let alignment: Alignment = trigger.fillsFromLeading ? .leading : .trailing
             let label = Text(text)
                 .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, 10)
                 .frame(width: geo.size.width, height: geo.size.height)
             ZStack(alignment: alignment) {
                 Color.white.opacity(0.14)
                 label
                 // Dolan kısımda yazı koyulaşır, böylece her an okunur.
                 ZStack {
-                    action.tint
+                    tint
                     label.foregroundStyle(.black)
                 }
                 .frame(width: geo.size.width)
@@ -154,6 +171,33 @@ private struct ActionBar: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
+    }
+}
+
+/// İçeriğin tamamı: beyaz nokta gidilen yer, soluk çizgi başlanan yer.
+private struct SeekBar: View {
+    let from: Double
+    let to: Double
+    let duration: Double
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(Seek.clock(to))
+            GeometryReader { geo in
+                let x = geo.size.width * to / duration
+                let origin = geo.size.width * from / duration
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.18)).frame(height: 6)
+                    Capsule().fill(.white.opacity(0.55)).frame(width: min(x, origin), height: 6)
+                    Capsule().fill(Palette.light).frame(width: abs(x - origin), height: 6).offset(x: min(x, origin))
+                    Capsule().fill(.white.opacity(0.6)).frame(width: 2, height: 14).offset(x: origin - 1)
+                    Circle().fill(.white).frame(width: 14, height: 14).offset(x: x - 7)
+                }
+                .frame(maxHeight: .infinity)
+            }
+            Text(Seek.clock(duration)).foregroundStyle(.white.opacity(0.6))
+        }
+        .font(.system(size: 13, weight: .semibold).monospacedDigit())
     }
 }
 

@@ -22,11 +22,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         popover.delegate = self
         popover.contentViewController = controls()
 
-        // İlk açılışta (ve bu sürüme geçişte) neyin ne yaptığını göster, izni baştan iste.
-        if UserDefaults.standard.integer(forKey: "welcomed") < 2 {
-            UserDefaults.standard.set(2, forKey: "welcomed")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.welcome() }
+        // İlk açılışta neyin ne yaptığını göster.
+        if UserDefaults.standard.integer(forKey: "welcomed") < 3 {
+            UserDefaults.standard.set(3, forKey: "welcomed")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.showControls() }
         }
+        requestPermission()
     }
 
     func applicationWillTerminate(_ notification: Notification) { coordinator.stop() }
@@ -37,11 +38,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         return false
     }
 
-    private func welcome() {
-        showControls()
+    /// Hareket anında değil, baştan sor. Güncellemeden sonra macOS izni unutabildiği için
+    /// her açılışta bakılır; gerekmiyorsa, verilmişse ya da reddedildiyse bir şey görünmez.
+    private func requestPermission() {
         let model = coordinator.model
-        guard model.config.shutDownEnabled, model.shutDownPermission == .notAsked else { return }
-        Task { model.shutDownPermission = await ShutDown.requestPermission() }
+        guard model.needsPermission, model.permission == .notAsked else { return }
+        Task { model.permission = await LoginWindow.requestPermission() }
     }
 
     private func controls() -> NSViewController {
@@ -76,6 +78,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         window?.makeKeyAndOrderFront(nil)
     }
 
+    /// Uygulama seçme penceresine tıklamak ayar panelini kapatmasın.
+    func popoverShouldClose(_ popover: NSPopover) -> Bool { !coordinator.model.isPicking }
     func popoverDidClose(_ notification: Notification) { coordinator.controlsVisible = false }
     func windowWillClose(_ notification: Notification) { coordinator.controlsVisible = false }
 }

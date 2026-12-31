@@ -5,9 +5,10 @@ import PanelCore
 /// Trackpad → hareket motoru → sistem ve gösterge.
 @MainActor
 final class Coordinator {
-    let model = AppModel()
-    var perform: (SwipeAction) -> String? = Actions.perform
-    /// Mac'i kapatma izni eksikken kullanıcıyı ayar paneline götürür.
+    let model: AppModel
+    var perform: (ActionConfig) -> Actions.Outcome = Actions.perform
+    var readMedia: () async -> NowPlaying.State = NowPlaying.read
+    /// Kapatma izni eksikken kullanıcıyı ayar paneline götürür.
     var onPermissionNeeded: () -> Void = {}
 
     /// Ayar paneli açıkken parmaklar haritada görünür ve seviyeler taze kalır.
@@ -32,6 +33,17 @@ final class Coordinator {
     private var touchOrigin = CGPoint.zero
     private var timer: Timer?
 
+    private final class SeekSession {
+        var travel = 0.0
+        var media: (position: Double, duration: Double)?
+        var jumped: Double?
+        var finished = false
+    }
+    private var seek: SeekSession?
+    private var settle: DispatchWorkItem?
+
+    init(model: AppModel? = nil) { self.model = model ?? AppModel() }
+
     func start() {
         PBAllowBackgroundCursorControl()
         applyConfig()
@@ -54,18 +66,14 @@ final class Coordinator {
     }
 
     private func applyConfig() {
-        let config = model.config
-        var settings = GestureEngine.Settings()
-        settings.levels = Set([config.brightnessEnabled ? .brightness : nil, config.volumeEnabled ? .volume : nil].compactMap { $0 })
-        settings.actions = Set([config.quitAppsEnabled ? .quitApps : nil, config.shutDownEnabled ? .shutDown : nil].compactMap { $0 })
-        settings.sensitivity = [.brightness: config.brightnessSensitivity, .volume: config.volumeSensitivity]
-        engine.settings = settings
+        let settings = GestureEngine.Settings(model.config)
+        if settings != engine.settings { engine.settings = settings }
     }
 
     private func refresh() {
         if !sliding { model.refreshLevels() }
-        let permission = ShutDown.permission
-        if model.shutDownPermission != permission { model.shutDownPermission = permission }
+        let permission = LoginWindow.permission
+        if model.permission != permission { model.permission = permission }
     }
 
     // MARK: - Dokunuşlar
@@ -86,37 +94,142 @@ final class Coordinator {
 
     private func handle(_ event: GestureEngine.Event) {
         switch event {
-        case .levelBegan(let level):
-            model.refreshLevels()
-            sliding = true
+        case .dialBegan(let strip):
             // Hareket tanınana kadar imleç biraz kaymış olur; ilk yerine döner.
             cursor.lock(at: touchOrigin)
-            show(level)
-        case .levelMoved(let level, let delta):
-            model.adjust(level, by: delta)
-            show(level)
-        case .levelEnded:
-            sliding = false
+            let dial = model.config[strip].dial
+            if dial == .seek { return beginSeek() }
+            model.refreshLevels()
+            sliding = true
+            show(dial)
+        case .dialMoved(let strip, let delta):
+            let dial = model.config[strip].dial
+            if dial == .seek {
+                guard let seek else { return }
+                seek.travel += delta
+                updateSeek(seek)
+            } else {
+                model.adjust(dial, by: delta)
+                show(dial)
+            }
+        case .dialEnded(let strip):
             cursor.unlock()
-            hud.dismiss(after: 0.7)
+            if model.config[strip].dial == .seek { endSeek() } else { endLevel() }
+        case .dialCancelled(let strip):
+            cursor.unlock()
+            if model.config[strip].dial == .seek { cancelSeek() } else { endLevel() }
 
-        case .actionMoved(let action, let progress):
+        case .triggerMoved(let trigger, let progress):
             cursor.lock(at: touchOrigin)
-            hud.show(.action(action, progress, progress >= 1 ? action.armedTitle : action.title))
-        case .actionCancelled:
+            let action = action(for: trigger)
+            hud.show(.action(trigger, action, progress, progress >= 1 ? "Bırakınca: \(action.title)" : action.title))
+        case .triggerCancelled:
             cursor.unlock()
             hud.dismiss(after: 0.1)
-        case .actionFired(let action):
+        case .triggerFired(let trigger):
             cursor.unlock()
-            let result = perform(action)
-            hud.show(.action(action, 1, result ?? "Önce izin vermen gerekiyor"))
-            hud.dismiss(after: 1.6)
-            if result == nil { onPermissionNeeded() }
+            finish(trigger, perform(action(for: trigger)))
         }
     }
 
-    private func show(_ level: Level) {
-        guard let value = model.levels[level] else { return }
-        hud.show(.level(level, value, muted: level == .volume && model.muted))
+    private func action(for trigger: Trigger) -> ActionConfig {
+        switch trigger {
+        case .swipe(let strip, let direction): model.config[strip][direction]
+        case .circle(let turn): model.config[turn]
+        }
+    }
+
+    private func finish(_ trigger: Trigger, _ outcome: Actions.Outcome) {
+        switch outcome {
+        case .done(nil):
+            hud.dismiss(after: 0)
+        case .done(let text?):
+            hud.show(.action(trigger, action(for: trigger), 1, text))
+            hud.dismiss(after: 1.4)
+        case .failed(let text):
+            hud.show(.message(symbol: "exclamationmark.triangle.fill", text))
+            hud.dismiss(after: 1.8)
+        case .needsPermission:
+            hud.show(.message(symbol: "hand.raised.fill", "Önce izin vermen gerekiyor"))
+            hud.dismiss(after: 1.8)
+            onPermissionNeeded()
+        }
+    }
+
+    private func show(_ dial: Dial) {
+        guard let value = model.levels[dial] else {
+            hud.show(.message(symbol: dial.symbol, "\(dial.title) bu Mac'te ayarlanamıyor"))
+            return
+        }
+        hud.show(.level(dial, value, muted: dial == .volume && model.muted))
+    }
+
+    private func endLevel() {
+        sliding = false
+        hud.dismiss(after: 0.7)
+    }
+
+    // MARK: - Sarma
+
+    private func beginSeek() {
+        settle?.cancel()
+        let session = SeekSession()
+        seek = session
+        Task {
+            let state = await readMedia()
+            guard seek === session else { return }
+            switch state {
+            case .playing(let position, let duration):
+                session.media = (position, duration)
+                updateSeek(session)
+                if session.finished { finishSeek(session) }
+            case .nothing, .unseekable:
+                // Sarılacak bir şey yoksa bu sıradan bir imleç hareketidir; imleci hemen bırak.
+                seek = nil
+                cursor.unlock()
+                hud.show(.message(symbol: "play.slash.fill", state == .nothing ? "Çalan bir şey yok" : "Bu yayın sarılamıyor"))
+                hud.dismiss(after: 1)
+            }
+        }
+    }
+
+    private func endSeek() {
+        guard let seek else { return }
+        seek.finished = true
+        if seek.media != nil { finishSeek(seek) } // Yoksa konum okununca biter.
+    }
+
+    /// Vazgeçildi: parmak dururken atladıysa video eski yerine döner.
+    private func cancelSeek() {
+        settle?.cancel()
+        if let media = seek?.media, seek?.jumped != nil { NowPlaying.seek(to: media.position) }
+        seek = nil
+        hud.dismiss(after: 0.1)
+    }
+
+    private func updateSeek(_ session: SeekSession) {
+        guard let media = session.media else { return }
+        let target = Seek.target(from: media.position, travel: session.travel, duration: media.duration)
+        hud.show(.seek(from: media.position, to: target, duration: media.duration))
+        // Her karede değil, parmak durunca atla: video takılmaz ama aradığın sahneyi görürsün.
+        settle?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.jump(session) }
+        settle = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    private func finishSeek(_ session: SeekSession) {
+        settle?.cancel()
+        jump(session)
+        seek = nil
+        hud.dismiss(after: 0.7)
+    }
+
+    private func jump(_ session: SeekSession) {
+        guard let media = session.media else { return }
+        let target = Seek.target(from: media.position, travel: session.travel, duration: media.duration)
+        guard abs(target - (session.jumped ?? media.position)) > 0.5 else { return }
+        session.jumped = target
+        NowPlaying.seek(to: target)
     }
 }

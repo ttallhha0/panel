@@ -3,17 +3,49 @@ import Bridge
 import Observation
 import PanelCore
 
+/// Kaydırarak ayarlanan seviyelerin donanım tarafı. Sarma burada değil, çünkü bir seviyesi yok.
+@MainActor
+enum Levels {
+    static func read(_ dial: Dial) -> Double? {
+        var value: Float = 0
+        switch dial {
+        case .brightness: return PBBrightnessGet(display, &value) ? Double(value) : nil
+        case .volume: return Audio.volume.map(Double.init)
+        case .keyboardLight: return PBKeyboardLightGet(&value) ? Double(value) : nil
+        case .seek: return nil
+        }
+    }
+
+    static func write(_ dial: Dial, _ value: Double) {
+        switch dial {
+        case .brightness: _ = PBBrightnessSet(display, Float(value))
+        case .volume: Audio.volume = Float(value)
+        case .keyboardLight: _ = PBKeyboardLightSet(Float(value))
+        case .seek: break
+        }
+    }
+
+    private static var display: CGDirectDisplayID {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 8)
+        var count: UInt32 = 0
+        CGGetOnlineDisplayList(8, &ids, &count)
+        return ids.prefix(Int(count)).first { CGDisplayIsBuiltin($0) != 0 } ?? CGMainDisplayID()
+    }
+}
+
 @MainActor
 @Observable
 final class AppModel {
     var config: PanelConfig {
         didSet { if config != oldValue { save(); onConfigChange() } }
     }
-    private(set) var levels: [Level: Double] = [:]
+    private(set) var levels: [Dial: Double] = [:]
     private(set) var muted = false
     /// Ayar paneli açıkken trackpad üzerindeki parmaklar.
     var contacts: [Contact] = []
-    var shutDownPermission = ShutDown.permission
+    var permission = LoginWindow.permission
+    /// Dosya seçme penceresi açıkken ayar paneli kapanmasın.
+    @ObservationIgnored var isPicking = false
 
     @ObservationIgnored var onConfigChange: () -> Void = {}
     @ObservationIgnored private let persistent: Bool
@@ -30,47 +62,27 @@ final class AppModel {
         UserDefaults.standard.set(try? JSONEncoder().encode(config), forKey: Self.key)
     }
 
-    // MARK: - Seviyeler
+    var needsPermission: Bool {
+        permission != .granted && config.activeActions.contains { $0.kind.needsLoginWindow }
+    }
 
     func refreshLevels() {
-        for level in Level.allCases {
-            let value = read(level)
-            if levels[level] != value { levels[level] = value }
+        for dial in Dial.allCases {
+            let value = Levels.read(dial)
+            if levels[dial] != value { levels[dial] = value }
         }
         if muted != Audio.muted { muted = Audio.muted }
     }
 
-    func adjust(_ level: Level, by delta: Double) {
-        guard let old = levels[level] else { return }
+    func adjust(_ dial: Dial, by delta: Double) {
+        guard let old = levels[dial] else { return }
         let new = min(1, max(0, old + delta))
         guard new != old else { return }
-        levels[level] = new
-        switch level {
-        case .brightness:
-            _ = PBBrightnessSet(Self.display, Float(new))
-        case .volume:
-            Audio.volume = Float(new)
-            if muted, new > 0 {
-                Audio.muted = false
-                muted = false
-            }
+        levels[dial] = new
+        Levels.write(dial, new)
+        if dial == .volume, muted, new > 0 {
+            Audio.muted = false
+            muted = false
         }
-    }
-
-    private func read(_ level: Level) -> Double? {
-        switch level {
-        case .brightness:
-            var value: Float = 0
-            return PBBrightnessGet(Self.display, &value) ? Double(value) : nil
-        case .volume:
-            return Audio.volume.map(Double.init)
-        }
-    }
-
-    private static var display: CGDirectDisplayID {
-        var ids = [CGDirectDisplayID](repeating: 0, count: 8)
-        var count: UInt32 = 0
-        CGGetOnlineDisplayList(8, &ids, &count)
-        return ids.prefix(Int(count)).first { CGDisplayIsBuiltin($0) != 0 } ?? CGMainDisplayID()
     }
 }
