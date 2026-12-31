@@ -1,0 +1,4 @@
+NSDesktopFolderUsageDescription = "Panel watches your screenshot folder so it can also copy new screenshots to the clipboard.";
+NSDocumentsFolderUsageDescription = "Panel watches your screenshot folder so it can also copy new screenshots to the clipboard.";
+NSDownloadsFolderUsageDescription = "Panel watches your screenshot folder so it can also copy new screenshots to the clipboard.";
+NSAppleEventsUsageDescription = "Needed for gestures that shut down or restart your Mac.";

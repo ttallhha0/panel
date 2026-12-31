@@ -11,10 +11,9 @@ final class Coordinator {
     /// Kapatma izni eksikken kullanıcıyı ayar paneline götürür.
     var onPermissionNeeded: () -> Void = {}
 
-    /// Ayar paneli açıkken parmaklar haritada görünür ve seviyeler taze kalır.
+    /// Ayar paneli açıkken seviyeler taze kalır.
     var controlsVisible = false {
         didSet {
-            model.contacts = []
             timer?.invalidate()
             timer = nil
             guard controlsVisible else { return }
@@ -74,6 +73,8 @@ final class Coordinator {
         if !sliding { model.refreshLevels() }
         let permission = LoginWindow.permission
         if model.permission != permission { model.permission = permission }
+        if model.canPaste != AXIsProcessTrusted() { model.canPaste.toggle() }
+        if model.showsPreview != ScreenshotWatcher.showsPreview { model.showsPreview = ScreenshotWatcher.showsPreview }
     }
 
     // MARK: - Dokunuşlar
@@ -81,14 +82,12 @@ final class Coordinator {
     func receive(_ contacts: [Contact]) {
         if !touching, !contacts.isEmpty { touchOrigin = CursorLock.location }
         touching = !contacts.isEmpty
-        if controlsVisible { model.contacts = contacts }
         cursor.hold()
         engine.process(contacts, at: CACurrentMediaTime())
     }
 
     func lost() {
         touching = false
-        model.contacts = []
         engine.cancel()
     }
 
@@ -122,7 +121,7 @@ final class Coordinator {
         case .triggerMoved(let trigger, let progress):
             cursor.lock(at: touchOrigin)
             let action = action(for: trigger)
-            hud.show(.action(trigger, action, progress, progress >= 1 ? "Bırakınca: \(action.title)" : action.title))
+            hud.show(.action(trigger, action, progress, progress >= 1 ? t("Bırakınca: \(action.title)", "Release: \(action.title)") : action.title))
         case .triggerCancelled:
             cursor.unlock()
             hud.dismiss(after: 0.1)
@@ -135,7 +134,7 @@ final class Coordinator {
     private func action(for trigger: Trigger) -> ActionConfig {
         switch trigger {
         case .swipe(let strip, let direction): model.config[strip][direction]
-        case .circle(let turn): model.config[turn]
+        case .hold(let corner): model.config[corner]
         }
     }
 
@@ -150,7 +149,7 @@ final class Coordinator {
             hud.show(.message(symbol: "exclamationmark.triangle.fill", text))
             hud.dismiss(after: 1.8)
         case .needsPermission:
-            hud.show(.message(symbol: "hand.raised.fill", "Önce izin vermen gerekiyor"))
+            hud.show(.message(symbol: "hand.raised.fill", t("Önce izin vermen gerekiyor", "Permission needed first")))
             hud.dismiss(after: 1.8)
             onPermissionNeeded()
         }
@@ -158,10 +157,17 @@ final class Coordinator {
 
     private func show(_ dial: Dial) {
         guard let value = model.levels[dial] else {
-            hud.show(.message(symbol: dial.symbol, "\(dial.title) bu Mac'te ayarlanamıyor"))
+            hud.show(.message(symbol: dial.symbol, t("\(dial.title) bu Mac'te ayarlanamıyor", "\(dial.title) can't be adjusted on this Mac")))
             return
         }
         hud.show(.level(dial, value, muted: dial == .volume && model.muted))
+    }
+
+    /// Hareket dışındaki kısa bilgiler.
+    func notify(symbol: String, _ text: String) {
+        guard !sliding, seek == nil else { return }
+        hud.show(.message(symbol: symbol, text))
+        hud.dismiss(after: 1.4)
     }
 
     private func endLevel() {
@@ -187,7 +193,7 @@ final class Coordinator {
                 // Sarılacak bir şey yoksa bu sıradan bir imleç hareketidir; imleci hemen bırak.
                 seek = nil
                 cursor.unlock()
-                hud.show(.message(symbol: "play.slash.fill", state == .nothing ? "Çalan bir şey yok" : "Bu yayın sarılamıyor"))
+                hud.show(.message(symbol: "play.slash.fill", state == .nothing ? t("Çalan bir şey yok", "Nothing is playing") : t("Bu yayın sarılamıyor", "This stream can't be skipped")))
                 hud.dismiss(after: 1)
             }
         }

@@ -10,8 +10,8 @@ public enum Direction: String, Codable, CaseIterable, Sendable {
     case forward, backward
 }
 
-public enum Turn: String, Codable, CaseIterable, Sendable {
-    case clockwise, counterclockwise
+public enum Corner: String, Codable, CaseIterable, Sendable {
+    case topLeft, topRight, bottomLeft, bottomRight
 }
 
 /// Kaydırdıkça değişen ayarlar.
@@ -26,6 +26,7 @@ public enum ActionKind: String, Codable, CaseIterable, Sendable {
     case quitApp, quitFrontApp, quitAllApps
     case playPause, nextTrack, previousTrack, muteOutput, muteMic, setVolume
     case setBrightness, darkMode, nightShift, trueTone, screenSaver, displaySleep
+    case searchBar, clipboardHistory
     case lockScreen, screenshot, missionControl, showDesktop, keepAwake, sleep, restart, shutDown
 
     /// Çalışabilmesi için neyin seçilmesi gerektiği.
@@ -41,6 +42,9 @@ public enum ActionKind: String, Codable, CaseIterable, Sendable {
         default: .nothing
         }
     }
+
+    /// Köşede yanlışlıkla çalışırsa işi bölen, geri alınamayan işler. Daha uzun basmak gerekir.
+    public var isDrastic: Bool { [.quitAllApps, .restart, .shutDown].contains(self) }
 }
 
 public struct ActionConfig: Codable, Equatable, Sendable {
@@ -109,8 +113,13 @@ public struct PanelConfig: Codable, Equatable, Sendable {
     public var right = StripConfig(mode: .dial, dial: .volume)
     public var top = StripConfig(mode: .dial, dial: .seek, sensitivity: 1)
     public var bottom = StripConfig(mode: .actions, dial: .keyboardLight, forward: .init(.quitAllApps), backward: .init(.shutDown))
-    public var clockwise = ActionConfig(.lockScreen)
-    public var counterclockwise = ActionConfig(.screenshot)
+    // Alt köşelere avuç içi ve başparmak değebildiği için onlar boş gelir.
+    public var topLeft = ActionConfig(.lockScreen)
+    public var topRight = ActionConfig(.screenshot)
+    public var bottomLeft = ActionConfig(.none)
+    public var bottomRight = ActionConfig(.none)
+    /// Köşedeki işin çalışması için parmağın duracağı süre, saniye.
+    public var holdTime = 0.5
 
     public init() {}
 
@@ -133,20 +142,43 @@ public struct PanelConfig: Codable, Equatable, Sendable {
         }
     }
 
-    public subscript(turn: Turn) -> ActionConfig {
-        get { turn == .clockwise ? clockwise : counterclockwise }
-        set { if turn == .clockwise { clockwise = newValue } else { counterclockwise = newValue } }
+    public subscript(corner: Corner) -> ActionConfig {
+        get {
+            switch corner {
+            case .topLeft: topLeft
+            case .topRight: topRight
+            case .bottomLeft: bottomLeft
+            case .bottomRight: bottomRight
+            }
+        }
+        set {
+            switch corner {
+            case .topLeft: topLeft = newValue
+            case .topRight: topRight = newValue
+            case .bottomLeft: bottomLeft = newValue
+            case .bottomRight: bottomRight = newValue
+            }
+        }
+    }
+
+    public func holdTime(for corner: Corner) -> Double {
+        self[corner].kind.isDrastic ? max(holdTime, 1.5) : holdTime
     }
 
     /// Şu an bir harekete bağlı ve çalışabilecek bütün işler.
     public var activeActions: [ActionConfig] {
         let strips = Strip.allCases.map { self[$0] }.filter { $0.mode == .actions }.flatMap { [$0.forward, $0.backward] }
-        return (strips + [clockwise, counterclockwise]).filter(\.isReady)
+        return (strips + Corner.allCases.map { self[$0] }).filter(\.isReady)
     }
 
     // MARK: - Kayıt
 
-    private enum CodingKeys: String, CodingKey { case left, right, top, bottom, clockwise, counterclockwise }
+    private enum CodingKeys: String, CodingKey {
+        case left, right, top, bottom, topLeft, topRight, bottomLeft, bottomRight, holdTime
+    }
+
+    /// 1.2'deki daire hareketinin işleri üst köşelere geçer.
+    private enum CircleKeys: String, CodingKey { case clockwise, counterclockwise }
 
     /// 1.1 ve öncesinin düz ayarları.
     private enum LegacyKeys: String, CodingKey {
@@ -179,7 +211,13 @@ public struct PanelConfig: Codable, Equatable, Sendable {
         read(.right, &right)
         read(.top, &top)
         read(.bottom, &bottom)
-        read(.clockwise, &clockwise)
-        read(.counterclockwise, &counterclockwise)
+        let circle = try decoder.container(keyedBy: CircleKeys.self)
+        if let stored = try? circle.decodeIfPresent(ActionConfig.self, forKey: .clockwise) { topLeft = stored }
+        if let stored = try? circle.decodeIfPresent(ActionConfig.self, forKey: .counterclockwise) { topRight = stored }
+        read(.topLeft, &topLeft)
+        read(.topRight, &topRight)
+        read(.bottomLeft, &bottomLeft)
+        read(.bottomRight, &bottomRight)
+        read(.holdTime, &holdTime)
     }
 }

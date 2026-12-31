@@ -68,9 +68,6 @@ static int onFrame(MTDeviceRef device, MTTouch *touches, int32_t count, double t
             .identifier = touches[i].identifier,
             .x = touches[i].normalized.position.x,
             .y = 1.0f - touches[i].normalized.position.y,
-            .major = touches[i].majorAxis,
-            .minor = touches[i].minorAxis,
-            .angle = touches[i].angle,
         };
     }
     callback(index, out, n);

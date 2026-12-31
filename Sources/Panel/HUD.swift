@@ -69,7 +69,7 @@ struct HUDView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .frame(width: 30, alignment: .leading)
             Spacer()
-            Text("%\(Int((value * 100).rounded()))")
+            Text(percent(value))
                 .font(.system(size: 14, weight: .semibold).monospacedDigit())
         case .action(let trigger, let action, _, _):
             // Simge, parmağın gittiği uçta durur.

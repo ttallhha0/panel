@@ -28,17 +28,13 @@ private final class Rig {
         }
     }
 
-    /// `corner` köşesine yaslı, yarıçapı milimetre olan daire. Köşeye en yakın noktadan başlar.
-    func circle(corner: (CGFloat, CGFloat), radius: CGFloat, turn: Turn, laps: CGFloat = 1, steps: Int = 60, wobble: CGFloat = 0, margin: CGFloat = 0.02) {
-        let r = radius / 125
-        let cx = corner.0 == 0 ? r + margin : 1 - r - margin
-        let cy = corner.1 == 0 ? r + margin : Pad.aspect - r - margin
-        let start = atan2(corner.1 == 0 ? -1.0 : 1.0, corner.0 == 0 ? -1.0 : 1.0)
-        for i in 0...steps {
-            let t = CGFloat(i) / CGFloat(steps)
-            let angle = start + (turn == .clockwise ? 1 : -1) * t * laps * 2 * .pi
-            let rr = r * (1 + wobble * sin(angle * 3)) // yamuk el çizimi
-            frame([CGPoint(x: cx + rr * cos(angle), y: (cy + rr * 0.9 * sin(angle)) / Pad.aspect)])
+    /// Gerçek parmak gibi: konarken biraz yuvarlanır, dururken titrer.
+    func hold(_ x: CGFloat, _ y: CGFloat, for seconds: Double, roll: CGFloat = 0.012) {
+        let inward: CGFloat = y < 0.5 ? 1 : -1
+        for i in 0..<Int(seconds * 100) {
+            let settle = roll * max(0, 1 - CGFloat(i) / 6)
+            let noise: CGFloat = i % 2 == 0 ? 0.0015 : -0.0015
+            frame([CGPoint(x: x + noise, y: y + noise + settle * inward / Pad.aspect)])
         }
     }
 
@@ -244,65 +240,112 @@ private final class Rig {
     }
 }
 
-@Suite("Köşeden daire") struct CircleTests {
-    static let corners: [(CGFloat, CGFloat)] = [(0, 0), (1, 0), (0, 1), (1, 1)]
-
-    @Test(arguments: [12.0, 18, 25, 32], Turn.allCases) func oneLapFiresFromEveryCorner(radius: Double, turn: Turn) {
-        for corner in Self.corners {
-            for (wobble, margin) in [(0, 0.02), (0.06, 0.02), (0, 0.004), (0.06, 0.008)] {
-                let rig = Rig()
-                rig.circle(corner: corner, radius: radius, turn: turn, wobble: wobble, margin: margin)
-                #expect(rig.fired.isEmpty)
-                rig.lift()
-                #expect(rig.fired == [.circle(turn)], "köşe \(corner) yarıçap \(radius) yamukluk \(wobble) pay \(margin): \(rig.events.suffix(2))")
-            }
-        }
+@Suite("Köşede basılı tutma") struct HoldTests {
+    static let corners: [(Corner, CGFloat, CGFloat)] = [
+        (.topLeft, 0.04, 0.06), (.topRight, 0.96, 0.06), (.bottomLeft, 0.04, 0.94), (.bottomRight, 0.96, 0.94),
+    ]
+    private static func all(_ kind: ActionKind = .darkMode) -> Rig {
+        Rig { config in for corner in Corner.allCases { config[corner] = .init(kind) } }
     }
 
-    @Test func fastSlowAndExtraLapsCount() {
-        for (steps, laps) in [(18, 1.0), (300, 1.0), (120, 2.0)] {
-            let rig = Rig()
-            rig.circle(corner: (0, 0), radius: 20, turn: .clockwise, laps: laps, steps: steps)
+    @Test(arguments: Corner.allCases) func firesWhileTheFingerIsStillDown(corner: Corner) {
+        let (_, x, y) = Self.corners.first { $0.0 == corner }!
+        for (dx, dy) in [(0.0, 0.0), (-0.035, 0.0), (0.0, -0.05), (0.06, 0.08)] { // tam dip, orta, iç sınır
+            let rig = Self.all()
+            let inX = x < 0.5 ? x + dx : x - dx, inY = y < 0.5 ? y + dy : y - dy
+            rig.hold(inX, inY, for: 0.45)
+            #expect(rig.fired.isEmpty)
+            rig.hold(inX, inY, for: 0.2, roll: 0)
+            #expect(rig.fired == [.hold(corner)], "\(inX) \(inY)")
+            rig.hold(inX, inY, for: 3, roll: 0) // tutmaya devam etmek ikinci kez çalıştırmaz
             rig.lift()
-            #expect(rig.fired == [.circle(.clockwise)])
+            #expect(rig.fired.count == 1)
         }
     }
 
-    @Test func halfLapDoesNotFire() {
-        let rig = Rig()
-        rig.circle(corner: (0, 0), radius: 20, turn: .clockwise, laps: 0.75)
+    @Test func tapsShowNothing() {
+        let rig = Self.all()
+        for (_, x, y) in Self.corners { rig.hold(x, y, for: 0.12); rig.lift() }
+        #expect(rig.events.isEmpty)
+    }
+
+    @Test func liftingEarlyMovingAwayOrASecondFingerCancels() {
+        let rig = Self.all()
+        rig.hold(0.04, 0.06, for: 0.4)
         rig.lift()
+        rig.hold(0.04, 0.06, for: 0.4)
+        rig.drag((0.04, 0.06), (0.3, 0.4), steps: 20)
+        rig.lift()
+        rig.hold(0.04, 0.06, for: 0.4)
+        rig.frame([CGPoint(x: 0.04, y: 0.06), CGPoint(x: 0.4, y: 0.5)])
+        rig.lift()
+        rig.hold(0.04, 0.06, for: 0.4)
+        rig.engine.cancel()
+        rig.lift()
+        #expect(rig.fired.isEmpty)
+        #expect(rig.events.filter { $0 == .triggerCancelled(.hold(.topLeft)) }.count == 4)
+    }
+
+    @Test func slidingFromACornerIsAStripMove() {
+        for steps in [10, 50, 200] { // hızlı ve yavaş: basılı tutma göstergesi araya girmez
+            let rig = Self.all()
+            rig.drag((0.02, 0.04), (0.025, 0.6), steps: steps)
+            rig.lift()
+            #expect(rig.events.first == .dialBegan(.left))
+            #expect(rig.events.last == .dialEnded(.left))
+            #expect(rig.fired.isEmpty)
+        }
+        let rig = Self.all() // kısa bekleyip kaydırma
+        rig.hold(0.02, 0.05, for: 0.3)
+        rig.drag((0.02, 0.05), (0.02, 0.6))
+        rig.lift()
+        #expect(rig.events.contains(.dialBegan(.left)))
         #expect(rig.fired.isEmpty)
     }
 
-    @Test func circlesElsewhereAreJustThePointer() {
-        let rig = Rig()
-        for i in 0...120 { // ortada, imleç arar gibi iki tur
-            let a = CGFloat(i) / 60 * 2 * .pi
-            rig.frame([CGPoint(x: 0.5 + 0.15 * cos(a), y: 0.5 + 0.24 * sin(a))])
-        }
+    @Test func pointerMovesThroughCornersAreIgnored() {
+        let rig = Self.all()
+        rig.drag((0.08, 0.1), (0.7, 0.7))
+        rig.lift()
+        rig.drag((0.5, 0.5), (0.04, 0.05)) // köşeye varıp orada beklemek
+        rig.hold(0.04, 0.05, for: 2, roll: 0)
+        rig.lift()
+        rig.hold(0.2, 0.06, for: 2) // köşenin dışında
+        rig.lift()
+        rig.engine.isTyping = { true }
+        rig.hold(0.04, 0.94, for: 2)
         rig.lift()
         #expect(rig.events.isEmpty)
     }
 
-    @Test func wigglingInACornerDoesNothing() {
-        let rig = Rig()
-        for _ in 0..<4 {
-            rig.drag((0.08, 0.1), (0.2, 0.2), steps: 12)
-            rig.drag((0.2, 0.2), (0.08, 0.1), steps: 12)
-        }
-        rig.lift()
-        #expect(rig.events.isEmpty)
-    }
-
-    @Test func eachDirectionCanBeTurnedOff() {
-        let rig = Rig { $0.counterclockwise = .init(.none) }
-        rig.circle(corner: (0, 0), radius: 20, turn: .counterclockwise)
+    @Test(arguments: [60, 150]) func driftingSlowlyInACornerNeverFires(steps: Int) {
+        let rig = Self.all()
+        rig.drag((0.05, 0.08), (0.09, 0.14), steps: steps)
         rig.lift()
         #expect(rig.fired.isEmpty)
-        rig.circle(corner: (0, 0), radius: 20, turn: .clockwise)
+    }
+
+    @Test func timeIsAdjustableAndDrasticActionsTakeLonger() {
+        let slow = Rig { $0.holdTime = 1 }
+        slow.hold(0.04, 0.06, for: 0.9)
+        #expect(slow.fired.isEmpty)
+        slow.hold(0.04, 0.06, for: 0.3, roll: 0)
+        #expect(slow.fired == [.hold(.topLeft)])
+
+        let drastic = Self.all(.shutDown)
+        drastic.hold(0.04, 0.94, for: 1.4)
+        #expect(drastic.fired.isEmpty)
+        drastic.hold(0.04, 0.94, for: 0.3, roll: 0)
+        #expect(drastic.fired == [.hold(.bottomLeft)])
+    }
+
+    @Test func bottomCornersStartEmpty() {
+        let rig = Rig()
+        rig.hold(0.04, 0.94, for: 2)
         rig.lift()
-        #expect(rig.fired == [.circle(.clockwise)])
+        rig.hold(0.96, 0.94, for: 2)
+        rig.lift()
+        #expect(rig.events.isEmpty)
     }
 }
 
@@ -310,7 +353,8 @@ private final class Rig {
     @Test func survivesRoundTrip() throws {
         var config = PanelConfig()
         config[.left] = StripConfig(mode: .actions, dial: .volume, forward: .init(.openURL, target: "youtube.com"), backward: .init(.setVolume, amount: 0.3))
-        config[.clockwise] = ActionConfig(.openApp, target: "/Applications/Safari.app")
+        config[.bottomRight] = ActionConfig(.openApp, target: "/Applications/Safari.app")
+        config.holdTime = 0.8
         #expect(try JSONDecoder().decode(PanelConfig.self, from: JSONEncoder().encode(config)) == config)
     }
 
@@ -322,15 +366,16 @@ private final class Rig {
         #expect(config.top.sensitivity == 1.5)
         #expect(config.bottom.forward.kind == .quitAllApps)
         #expect(config.bottom.backward.kind == .none)
-        #expect(config.clockwise.kind == .lockScreen)
+        #expect(config.topLeft.kind == .lockScreen)
     }
 
     @Test func brokenPartsFallBackAlone() throws {
         let data = Data(#"{"left":{"mode":"uçur"},"clockwise":{"kind":"darkMode"},"counterclockwise":{"kind":"gelecekten"}}"#.utf8)
         let config = try JSONDecoder().decode(PanelConfig.self, from: data)
         #expect(config.left == PanelConfig().left)
-        #expect(config.clockwise.kind == .darkMode)
-        #expect(config.counterclockwise == PanelConfig().counterclockwise)
+        #expect(config.topLeft.kind == .darkMode) // 1.2'deki dairenin işi köşeye geçer
+        #expect(config.topRight == PanelConfig().topRight)
+        #expect(config.holdTime == 0.5)
     }
 
     @Test func webAddressesAreCompleted() {

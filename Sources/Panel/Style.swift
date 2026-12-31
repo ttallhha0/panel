@@ -21,10 +21,10 @@ extension Color {
 extension Dial {
     var title: String {
         switch self {
-        case .brightness: "Ekran parlaklığı"
-        case .volume: "Ses"
-        case .keyboardLight: "Klavye ışığı"
-        case .seek: "İleri / geri sar"
+        case .brightness: t("Ekran parlaklığı", "Screen brightness")
+        case .volume: t("Ses", "Volume")
+        case .keyboardLight: t("Klavye ışığı", "Keyboard light")
+        case .seek: t("İleri / geri sar", "Rewind / forward")
         }
     }
 
@@ -49,19 +49,19 @@ extension Dial {
 extension Strip {
     var title: String {
         switch self {
-        case .left: "Sol şerit"
-        case .right: "Sağ şerit"
-        case .top: "Üst şerit"
-        case .bottom: "Alt şerit"
+        case .left: t("Sol şerit", "Left edge")
+        case .right: t("Sağ şerit", "Right edge")
+        case .top: t("Üst şerit", "Top edge")
+        case .bottom: t("Alt şerit", "Bottom edge")
         }
     }
 
     func title(_ direction: Direction) -> String {
         switch (isVertical, direction) {
-        case (true, .forward): "Yukarı kaydırınca"
-        case (true, .backward): "Aşağı kaydırınca"
-        case (false, .forward): "Sağa kaydırınca"
-        case (false, .backward): "Sola kaydırınca"
+        case (true, .forward): t("Yukarı kaydırınca", "Swipe up")
+        case (true, .backward): t("Aşağı kaydırınca", "Swipe down")
+        case (false, .forward): t("Sağa kaydırınca", "Swipe right")
+        case (false, .backward): t("Sola kaydırınca", "Swipe left")
         }
     }
 
@@ -75,61 +75,81 @@ extension Strip {
     }
 }
 
-extension Turn {
-    var title: String { self == .clockwise ? "Saat yönünde" : "Saat yönünün tersine" }
-    var symbol: String { self == .clockwise ? "arrow.clockwise" : "arrow.counterclockwise" }
+extension Corner {
+    var title: String {
+        switch self {
+        case .topLeft: t("Sol üst köşe", "Top-left corner")
+        case .topRight: t("Sağ üst köşe", "Top-right corner")
+        case .bottomLeft: t("Sol alt köşe", "Bottom-left corner")
+        case .bottomRight: t("Sağ alt köşe", "Bottom-right corner")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .topLeft: "arrow.up.left"
+        case .topRight: "arrow.up.right"
+        case .bottomLeft: "arrow.down.left"
+        case .bottomRight: "arrow.down.right"
+        }
+    }
+
+    var isLeft: Bool { self == .topLeft || self == .bottomLeft }
 }
 
 extension Trigger {
-    /// Göstergedeki çubuk parmağın gittiği yöne dolar.
+    /// Göstergedeki çubuk parmağın gittiği yöne, köşede ise o köşeden dolar.
     var fillsFromLeading: Bool {
         switch self {
         case .swipe(_, let direction): direction == .forward
-        case .circle(let turn): turn == .clockwise
+        case .hold(let corner): corner.isLeft
         }
     }
 }
 
 extension ActionKind {
-    static let groups: [(title: String, kinds: [ActionKind])] = [
-        ("Aç", [.openApp, .openURL, .openFile, .runShortcut]),
-        ("Kapat", [.quitApp, .quitFrontApp, .quitAllApps]),
-        ("Ses ve müzik", [.playPause, .nextTrack, .previousTrack, .muteOutput, .muteMic, .setVolume]),
-        ("Ekran", [.setBrightness, .darkMode, .nightShift, .trueTone, .screenSaver, .displaySleep]),
+    static var groups: [(title: String, kinds: [ActionKind])] { [
+        (t("Aç", "Open"), [.openApp, .openURL, .openFile, .runShortcut]),
+        ("Panel", [.searchBar, .clipboardHistory]),
+        (t("Kapat", "Quit"), [.quitApp, .quitFrontApp, .quitAllApps]),
+        (t("Ses ve müzik", "Sound and music"), [.playPause, .nextTrack, .previousTrack, .muteOutput, .muteMic, .setVolume]),
+        (t("Ekran", "Display"), [.setBrightness, .darkMode, .nightShift, .trueTone, .screenSaver, .displaySleep]),
         ("Mac", [.lockScreen, .screenshot, .missionControl, .showDesktop, .keepAwake, .sleep, .restart, .shutDown]),
-    ]
+    ] }
 
     /// Seçim listesindeki ad.
     var title: String {
         switch self {
-        case .none: "Hiçbir şey yapma"
-        case .openApp: "Uygulama aç"
-        case .openURL: "Web sitesi aç"
-        case .openFile: "Dosya veya klasör aç"
-        case .runShortcut: "Kestirme çalıştır"
-        case .quitApp: "Uygulama kapat"
-        case .quitFrontApp: "Öndeki uygulamayı kapat"
-        case .quitAllApps: "Tüm uygulamaları kapat"
-        case .playPause: "Oynat / duraklat"
-        case .nextTrack: "Sonraki parça"
-        case .previousTrack: "Önceki parça"
-        case .muteOutput: "Sesi aç / kapat"
-        case .muteMic: "Mikrofonu aç / kapat"
-        case .setVolume: "Sesi bir değere getir"
-        case .setBrightness: "Parlaklığı bir değere getir"
-        case .darkMode: "Koyu / açık görünüm"
-        case .nightShift: "Night Shift aç / kapat"
-        case .trueTone: "True Tone aç / kapat"
-        case .screenSaver: "Ekran koruyucu"
-        case .displaySleep: "Ekranı kapat"
-        case .lockScreen: "Mac'i kilitle"
-        case .screenshot: "Ekran görüntüsü al"
+        case .none: t("Hiçbir şey yapma", "Do nothing")
+        case .openApp: t("Uygulama aç", "Open app")
+        case .openURL: t("Web sitesi aç", "Open website")
+        case .openFile: t("Dosya veya klasör aç", "Open file or folder")
+        case .runShortcut: t("Kestirme çalıştır", "Run shortcut")
+        case .quitApp: t("Uygulama kapat", "Quit app")
+        case .quitFrontApp: t("Öndeki uygulamayı kapat", "Quit front app")
+        case .quitAllApps: t("Tüm uygulamaları kapat", "Quit all apps")
+        case .playPause: t("Oynat / duraklat", "Play / pause")
+        case .nextTrack: t("Sonraki parça", "Next track")
+        case .previousTrack: t("Önceki parça", "Previous track")
+        case .muteOutput: t("Sesi aç / kapat", "Mute / unmute sound")
+        case .muteMic: t("Mikrofonu aç / kapat", "Mute / unmute mic")
+        case .setVolume: t("Sesi bir değere getir", "Set volume to a level")
+        case .setBrightness: t("Parlaklığı bir değere getir", "Set brightness to a level")
+        case .darkMode: t("Koyu / açık görünüm", "Dark / light mode")
+        case .nightShift: t("Night Shift aç / kapat", "Night Shift on / off")
+        case .trueTone: t("True Tone aç / kapat", "True Tone on / off")
+        case .screenSaver: t("Ekran koruyucu", "Screen saver")
+        case .displaySleep: t("Ekranı kapat", "Turn off display")
+        case .searchBar: t("Arama çubuğunu aç", "Open search bar")
+        case .clipboardHistory: t("Son kopyalananları göster", "Show clipboard history")
+        case .lockScreen: t("Mac'i kilitle", "Lock Mac")
+        case .screenshot: t("Ekran görüntüsü al", "Take screenshot")
         case .missionControl: "Mission Control"
-        case .showDesktop: "Masaüstünü göster"
-        case .keepAwake: "Uyanık tut / bırak"
-        case .sleep: "Mac'i uyut"
-        case .restart: "Mac'i yeniden başlat"
-        case .shutDown: "Mac'i kapat"
+        case .showDesktop: t("Masaüstünü göster", "Show desktop")
+        case .keepAwake: t("Uyanık tut / bırak", "Keep awake on / off")
+        case .sleep: t("Mac'i uyut", "Put Mac to sleep")
+        case .restart: t("Mac'i yeniden başlat", "Restart Mac")
+        case .shutDown: t("Mac'i kapat", "Shut down Mac")
         }
     }
 
@@ -155,6 +175,8 @@ extension ActionKind {
         case .trueTone: "sun.dust.fill"
         case .screenSaver: "sparkles.tv.fill"
         case .displaySleep: "display"
+        case .searchBar: "magnifyingglass"
+        case .clipboardHistory: "list.clipboard.fill"
         case .lockScreen: "lock.fill"
         case .screenshot: "camera.viewfinder"
         case .missionControl: "rectangle.3.group.fill"
@@ -186,19 +208,18 @@ extension ActionConfig {
 
     /// Haritada ve göstergede görünen kısa cümle.
     var title: String {
-        guard isReady || kind == .none else { return "\(kind.title): seçilmedi" }
+        guard isReady || kind == .none else { return t("\(kind.title): seçilmedi", "\(kind.title): not chosen") }
+        let name = targetName ?? "", level = percent(amount ?? Self.defaultAmount)
         switch kind {
-        case .openApp, .openURL, .openFile: return "\(targetName ?? "") aç"
-        case .quitApp: return "\(targetName ?? "") kapat"
+        case .openApp, .openURL, .openFile: return t("\(name) aç", "Open \(name)")
+        case .quitApp: return t("\(name) kapat", "Quit \(name)")
         case .runShortcut: return targetName ?? kind.title
-        case .setVolume: return "Sesi %\(percent) yap"
-        case .setBrightness: return "Parlaklığı %\(percent) yap"
-        case .none: return "Boş"
+        case .setVolume: return t("Sesi \(level) yap", "Volume to \(level)")
+        case .setBrightness: return t("Parlaklığı \(level) yap", "Brightness to \(level)")
+        case .none: return t("Boş", "Empty")
         default: return kind.title
         }
     }
-
-    private var percent: Int { Int(((amount ?? Self.defaultAmount) * 100).rounded()) }
 }
 
 /// İşin simgesi; uygulamalar kendi simgeleriyle görünür.

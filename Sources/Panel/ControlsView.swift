@@ -4,14 +4,14 @@ import SwiftUI
 
 /// Özelleştirilebilen hareketler.
 enum Gesture: Hashable, CaseIterable {
-    case strip(Strip), circle
+    case strip(Strip), corners
 
-    static let allCases: [Gesture] = [.strip(.left), .strip(.right), .strip(.top), .strip(.bottom), .circle]
+    static let allCases: [Gesture] = [.strip(.left), .strip(.right), .strip(.top), .strip(.bottom), .corners]
 
     var title: String {
         switch self {
         case .strip(let strip): strip.title
-        case .circle: "Köşeden daire"
+        case .corners: t("Köşede basılı tutma", "Hold in a corner")
         }
     }
 
@@ -21,7 +21,7 @@ enum Gesture: Hashable, CaseIterable {
         case .strip(.right): "rectangle.trailinghalf.inset.filled"
         case .strip(.top): "rectangle.tophalf.inset.filled"
         case .strip(.bottom): "rectangle.bottomhalf.inset.filled"
-        case .circle: "arrow.triangle.2.circlepath"
+        case .corners: "arrow.up.left.and.arrow.down.right"
         }
     }
 }
@@ -30,7 +30,6 @@ enum Gesture: Hashable, CaseIterable {
 struct ControlsView: View {
     @Bindable var model: AppModel
     @State var open: Gesture?
-
     static let width: CGFloat = 360
 
     var body: some View {
@@ -54,36 +53,71 @@ private struct OverviewPage: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var confirmReset = false
+    @State private var toolsHeight: CGFloat = 600
+    @Bindable private var localization = Localization.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PadMap(model: model, open: open)
-            Text("Değiştirmek istediğin harekete tıkla.").font(.callout).foregroundStyle(.secondary)
-            VStack(spacing: 2) {
-                ForEach(Gesture.allCases, id: \.self) { gesture in
-                    GestureRow(gesture: gesture, config: model.config) { open(gesture) }
-                }
-            }
-            .padding(.horizontal, -8)
-            if model.needsPermission { PermissionNote(model: model) }
-            Divider()
             HStack {
-                Toggle("Mac açılınca başlat", isOn: $launchAtLogin)
-                    .toggleStyle(.checkbox)
-                    .onChange(of: launchAtLogin) { _, on in setLaunchAtLogin(on) }
-                Spacer()
-                if model.config != PanelConfig() {
-                    Button("Sıfırla…") { confirmReset = true }
-                        .confirmationDialog("Bütün hareketler ilk hâline dönsün mü?", isPresented: $confirmReset) {
-                            Button("Sıfırla", role: .destructive) { model.config = PanelConfig() }
-                            Button("Vazgeç", role: .cancel) {}
-                        }
+                Picker(t("Bölüm", "Section"), selection: $model.tab) {
+                    Text(t("Hareketler", "Gestures")).tag(AppModel.Tab.gestures)
+                    Text(t("Araçlar", "Tools")).tag(AppModel.Tab.tools)
                 }
-                Button("Çık") { NSApp.terminate(nil) }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                Spacer()
+                Picker("Dil / Language", selection: $localization.language) {
+                    ForEach(Language.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .fixedSize()
             }
-            if let loginError {
-                Text(loginError).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            .labelsHidden()
+            if model.tab == .gestures {
+                gestures
+            } else {
+                // Küçük ekranda sığmayan kısım kayar; alttaki düğmeler hep görünür.
+                ScrollView {
+                    ToolsPage(model: model).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { toolsHeight = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(toolsHeight, Self.tallest))
             }
+            Divider()
+            footer
+        }
+    }
+
+    private static var tallest: CGFloat { (NSScreen.main?.visibleFrame.height ?? 900) - 160 }
+
+    @ViewBuilder private var gestures: some View {
+        PadMap(model: model, open: open)
+        Text(t("Değiştirmek istediğin harekete tıkla.", "Click a gesture to change it.")).font(.callout).foregroundStyle(.secondary)
+        VStack(spacing: 2) {
+            ForEach(Gesture.allCases, id: \.self) { gesture in
+                GestureRow(gesture: gesture, config: model.config) { open(gesture) }
+            }
+        }
+        .padding(.horizontal, -8)
+        if model.needsPermission { PermissionNote(model: model) }
+    }
+
+    @ViewBuilder private var footer: some View {
+        HStack {
+            Toggle(t("Mac açılınca başlat", "Open at login"), isOn: $launchAtLogin)
+                .toggleStyle(.checkbox)
+                .onChange(of: launchAtLogin) { _, on in setLaunchAtLogin(on) }
+            Spacer()
+            if model.tab == .gestures, model.config != PanelConfig() {
+                Button(t("Sıfırla…", "Reset…")) { confirmReset = true }
+                    .confirmationDialog(t("Bütün hareketler ilk hâline dönsün mü?", "Reset all gestures to their defaults?"), isPresented: $confirmReset) {
+                        Button(t("Sıfırla", "Reset"), role: .destructive) { model.config = PanelConfig() }
+                        Button(t("Vazgeç", "Cancel"), role: .cancel) {}
+                    }
+            }
+            Button(t("Çık", "Quit")) { NSApp.terminate(nil) }
+        }
+        if let loginError {
+            Text(loginError).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -93,7 +127,7 @@ private struct OverviewPage: View {
             try on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
             loginError = nil
         } catch {
-            loginError = "Ayarlanamadı: \(error.localizedDescription)"
+            loginError = t("Ayarlanamadı: \(error.localizedDescription)", "Couldn't change it: \(error.localizedDescription)")
             launchAtLogin = SMAppService.mainApp.status == .enabled
         }
     }
@@ -130,12 +164,20 @@ private struct GestureRow: View {
         case .strip(let strip):
             let item = config[strip]
             switch item.mode {
-            case .off: Text("Kapalı")
+            case .off: Text(t("Kapalı", "Off"))
             case .dial: Text(item.dial.title)
             case .actions: pair(strip.arrow(.forward), item.forward, strip.arrow(.backward), item.backward)
             }
-        case .circle:
-            pair(Turn.clockwise.symbol, config.clockwise, Turn.counterclockwise.symbol, config.counterclockwise)
+        case .corners:
+            let used = Corner.allCases.filter { config[$0].kind != .none }
+            if used.isEmpty {
+                Text(t("Kapalı", "Off"))
+            } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(used, id: \.self) { Label(config[$0].title, systemImage: $0.symbol) }
+                }
+                .labelStyle(TightLabel())
+            }
         }
     }
 
@@ -171,14 +213,14 @@ private struct GesturePage: View {
                     Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)).frame(width: 26, height: 26).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Geri")
+                .accessibilityLabel(t("Geri", "Back"))
                 Text(gesture.title).font(.title3.weight(.semibold))
                 Spacer()
-                if isChanged { Button("Varsayılana dön", action: reset).controlSize(.small) }
+                if isChanged { Button(t("Varsayılana dön", "Restore default"), action: reset).controlSize(.small) }
             }
             switch gesture {
             case .strip(let strip): stripSettings(strip)
-            case .circle: circleSettings
+            case .corners: cornerSettings
             }
         }
     }
@@ -187,7 +229,7 @@ private struct GesturePage: View {
         let standard = PanelConfig()
         switch gesture {
         case .strip(let strip): return model.config[strip] != standard[strip]
-        case .circle: return Turn.allCases.contains { model.config[$0] != standard[$0] }
+        case .corners: return model.config.holdTime != standard.holdTime || Corner.allCases.contains { model.config[$0] != standard[$0] }
         }
     }
 
@@ -195,16 +237,18 @@ private struct GesturePage: View {
         let standard = PanelConfig()
         switch gesture {
         case .strip(let strip): model.config[strip] = standard[strip]
-        case .circle: for turn in Turn.allCases { model.config[turn] = standard[turn] }
+        case .corners:
+            for corner in Corner.allCases { model.config[corner] = standard[corner] }
+            model.config.holdTime = standard.holdTime
         }
     }
 
     @ViewBuilder private func stripSettings(_ strip: Strip) -> some View {
         let item = $model.config[strip]
-        Picker("Mod", selection: item.mode) {
-            Text("Kaydırarak ayarla").tag(StripConfig.Mode.dial)
-            Text("İşlem yap").tag(StripConfig.Mode.actions)
-            Text("Kapalı").tag(StripConfig.Mode.off)
+        Picker(t("Mod", "Mode"), selection: item.mode) {
+            Text(t("Kaydırarak ayarla", "Slide to adjust")).tag(StripConfig.Mode.dial)
+            Text(t("İşlem yap", "Run action")).tag(StripConfig.Mode.actions)
+            Text(t("Kapalı", "Off")).tag(StripConfig.Mode.off)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -217,37 +261,49 @@ private struct GesturePage: View {
                 }
             }
             HStack(spacing: 10) {
-                Text("Hassasiyet")
+                Text(t("Hassasiyet", "Sensitivity"))
                 Slider(
                     value: Binding(get: { item.wrappedValue.sensitivity }, set: { item.wrappedValue.sensitivity = ($0 * 10).rounded() / 10 }),
                     in: 0.3...3
                 )
-                .accessibilityLabel("Hassasiyet")
-                Text("\(item.wrappedValue.sensitivity.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "tr_TR"))))×")
+                .accessibilityLabel(t("Hassasiyet", "Sensitivity"))
+                Text("\(decimal(item.wrappedValue.sensitivity))×")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .frame(width: 36, alignment: .trailing)
             }
-            Hint(strip.isVertical ? "Kenardan başlat, yukarı aşağı kaydır." : "Kenardan başlat, sağa sola kaydır.")
+            Hint(strip.isVertical ? t("Kenardan başlat, yukarı aşağı kaydır.", "Start at the edge and slide up or down.") : t("Kenardan başlat, sağa sola kaydır.", "Start at the edge and slide left or right."))
         case .actions:
             ForEach(Direction.allCases, id: \.self) { direction in
                 ActionEditor(model: model, title: strip.title(direction), symbol: strip.arrow(direction), action: item[direction])
             }
-            Hint("Şeridin bir ucundan başlat, yarısından fazlasını geç. Çubuk dolunca bırak.")
+            Hint(t("Şeridin bir ucundan başlat, yarısından fazlasını geç. Çubuk dolunca bırak.", "Start at one end and slide past the middle. Release when the bar is full."))
         case .off:
-            Hint("Bu şerit hiçbir şey yapmaz.")
+            Hint(t("Bu şerit hiçbir şey yapmaz.", "This edge does nothing."))
         }
     }
 
-    @ViewBuilder private var circleSettings: some View {
-        ForEach(Turn.allCases, id: \.self) { turn in
-            ActionEditor(model: model, title: turn.title, symbol: turn.symbol, action: $model.config[turn])
+    @ViewBuilder private var cornerSettings: some View {
+        ForEach(Corner.allCases, id: \.self) { corner in
+            ActionEditor(model: model, title: corner.title, symbol: corner.symbol, action: $model.config[corner])
         }
-        Hint("Parmağını trackpad'in bir köşesinden başlatıp tam bir tur çiz, sonra bırak.")
+        HStack(spacing: 10) {
+            Text(t("Basma süresi", "Hold time"))
+            Slider(value: Binding(get: { model.config.holdTime }, set: { model.config.holdTime = ($0 * 10).rounded() / 10 }), in: 0.3...1.5)
+                .accessibilityLabel(t("Basma süresi", "Hold time"))
+            Text(t("\(decimal(model.config.holdTime)) sn", "\(decimal(model.config.holdTime)) s"))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 44, alignment: .trailing)
+        }
+        Hint(t("Parmağını köşeye koyup çubuk dolana kadar bekle. Bastırıp tıklaman gerekmez. Vazgeçmek için dolmadan kaldır.", "Rest a finger in the corner until the bar fills. No need to click. Lift it early to cancel."))
+        if Corner.allCases.contains(where: { model.config[$0].kind.isDrastic }) {
+            Hint(t("Mac'i veya tüm uygulamaları kapatan işler yanlışlıkla çalışmasın diye en az 1,5 saniye ister.", "Actions that shut down your Mac or quit all apps need at least 1.5 seconds, so they don't run by accident."))
+        }
     }
 }
 
-private struct Hint: View {
+struct Hint: View {
     let text: String
     init(_ text: String) { self.text = text }
 
@@ -318,53 +374,53 @@ private struct ActionEditor: View {
         case .nothing:
             EmptyView()
         case .app:
-            Picker("Uygulama", selection: Binding(get: { action.target }, set: { $0 == Self.elsewhere ? pick(action.kind) : (action.target = $0) })) {
-                Text("Uygulama seç").tag(String?.none)
+            Picker(t("Uygulama", "App"), selection: Binding(get: { action.target }, set: { $0 == Self.elsewhere ? pick(action.kind) : (action.target = $0) })) {
+                Text(t("Uygulama seç", "Choose app")).tag(String?.none)
                 // Liste gelene kadar ya da uygulama başka yerdeyse seçili ad kaybolmasın.
                 if let target = action.target, !apps.contains(where: { $0.path == target }) {
                     AppLabel(path: target, name: InstalledApp.name(of: target)).tag(Optional(target))
                 }
                 ForEach(apps) { AppLabel(path: $0.path, name: $0.name).tag(Optional($0.path)) }
                 Divider()
-                Text("Başka yerden seç…").tag(Optional(Self.elsewhere))
+                Text(t("Başka yerden seç…", "Choose elsewhere…")).tag(Optional(Self.elsewhere))
             }
             .labelsHidden()
         case .file:
             HStack(spacing: 8) {
                 ActionIcon(action: action, size: 15)
-                Text(action.targetName ?? "Seçilmedi").lineLimit(1).truncationMode(.middle)
+                Text(action.targetName ?? t("Seçilmedi", "Not chosen")).lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Button("Değiştir…") { pick(action.kind) }
+                Button(t("Değiştir…", "Change…")) { pick(action.kind) }
             }
         case .url:
-            TextField("Adres", text: Binding(get: { action.target ?? "" }, set: { action.target = $0 }), prompt: Text("youtube.com"))
+            TextField(t("Adres", "Address"), text: Binding(get: { action.target ?? "" }, set: { action.target = $0 }), prompt: Text("youtube.com"))
                 .textFieldStyle(.roundedBorder)
                 .labelsHidden()
             if action.target?.isEmpty == false, action.url == nil {
-                Text("Bu bir web adresine benzemiyor.").font(.callout).foregroundStyle(.orange)
+                Text(t("Bu bir web adresine benzemiyor.", "This doesn't look like a web address.")).font(.callout).foregroundStyle(.orange)
             }
         case .shortcut:
             if shortcuts?.isEmpty == true {
-                Text("Henüz kestirmen yok.").foregroundStyle(.secondary)
+                Text(t("Henüz kestirmen yok.", "You don't have any shortcuts yet.")).foregroundStyle(.secondary)
             } else {
-                Picker("Kestirme", selection: $action.target) {
-                    Text("Kestirme seç").tag(String?.none)
+                Picker(t("Kestirme", "Shortcut"), selection: $action.target) {
+                    Text(t("Kestirme seç", "Choose shortcut")).tag(String?.none)
                     // Liste gelene kadar ya da kestirme silinmişse seçili ad kaybolmasın.
                     ForEach(names, id: \.self) { Text($0).tag(Optional($0)) }
                 }
                 .labelsHidden()
             }
             HStack(alignment: .firstTextBaseline) {
-                Hint("Wi-Fi, Bluetooth, Odak gibi ayarlar için Kestirmeler'de bir kestirme yapıp burada seç.")
+                Hint(t("Wi-Fi, Bluetooth, Odak gibi ayarlar için Kestirmeler'de bir kestirme yapıp burada seç.", "For Wi-Fi, Bluetooth or Focus, make a shortcut in the Shortcuts app and choose it here."))
                 Spacer()
-                Button("Kestirmeler") { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Shortcuts.app")) }
+                Button(t("Kestirmeler", "Shortcuts")) { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Shortcuts.app")) }
             }
         case .amount:
             let amount = action.amount ?? ActionConfig.defaultAmount
             HStack(spacing: 10) {
                 Slider(value: Binding(get: { amount }, set: { action.amount = ($0 * 20).rounded() / 20 }), in: 0...1)
-                    .accessibilityLabel("Değer")
-                Text("%\(Int((amount * 100).rounded()))").monospacedDigit().foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
+                    .accessibilityLabel(t("Değer", "Level"))
+                Text(percent(amount)).monospacedDigit().foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
             }
         }
     }
@@ -394,12 +450,12 @@ private struct ActionEditor: View {
         if kind.need == .app {
             panel.directoryURL = URL(fileURLWithPath: "/Applications")
             panel.allowedContentTypes = [.application]
-            panel.message = kind == .openApp ? "Hangi uygulama açılsın?" : "Hangi uygulama kapatılsın?"
+            panel.message = kind == .openApp ? t("Hangi uygulama açılsın?", "Which app should open?") : t("Hangi uygulama kapatılsın?", "Which app should quit?")
         } else {
             panel.canChooseDirectories = true
-            panel.message = "Hangi dosya veya klasör açılsın?"
+            panel.message = t("Hangi dosya veya klasör açılsın?", "Which file or folder should open?")
         }
-        panel.prompt = "Seç"
+        panel.prompt = t("Seç", "Choose")
         panel.level = .popUpMenu // Ayar panelinin arkasında kalmasın.
         model.isPicking = true
         panel.begin { response in
@@ -446,9 +502,9 @@ private struct PermissionNote: View {
     var body: some View {
         let denied = model.permission == .denied
         HStack(alignment: .firstTextBaseline) {
-            Hint(denied ? "Otomasyon ayarlarında Panel'e loginwindow iznini aç." : "Mac'i kapatmak için macOS bir kez onay ister.")
+            Hint(denied ? t("Otomasyon ayarlarında Panel'e loginwindow iznini aç.", "Turn on loginwindow for Panel in the Automation settings.") : t("Mac'i kapatmak için macOS bir kez onay ister.", "macOS asks for your permission once before Panel can shut down your Mac."))
             Spacer()
-            Button(denied ? "Ayarları aç" : "İzin ver") {
+            Button(denied ? t("Ayarları aç", "Open settings") : t("İzin ver", "Allow")) {
                 if denied {
                     LoginWindow.openSystemSettings()
                 } else {
@@ -461,7 +517,7 @@ private struct PermissionNote: View {
 
 // MARK: - Harita
 
-/// Trackpad'in küçük ikizi: hareketler gerçek yerinde ve tıklanabilir, parmaklar canlı.
+/// Trackpad'in küçük ikizi: hareketler gerçek yerinde ve tıklanabilir.
 private struct PadMap: View {
     let model: AppModel
     let open: (Gesture) -> Void
@@ -475,13 +531,12 @@ private struct PadMap: View {
                 horizontal(.top)
                 HStack(spacing: 6) {
                     vertical(.left)
-                    circle
+                    corners
                     vertical(.right)
                 }
                 horizontal(.bottom)
             }
             .padding(9)
-            fingers
         }
         .frame(width: width, height: width * Pad.aspect)
         .clipShape(shape)
@@ -501,7 +556,7 @@ private struct PadMap: View {
             HStack(spacing: 8) {
                 switch item.mode {
                 case .off:
-                    chip(tint: .white, dimmed: true) { Text("Kapalı") }
+                    chip(tint: .white, dimmed: true) { Text(t("Kapalı", "Off")) }
                 case .dial:
                     chip(tint: .white) {
                         Image(systemName: item.dial == .seek ? "backward.fill" : "minus")
@@ -574,37 +629,27 @@ private struct PadMap: View {
         }
     }
 
-    private var circle: some View {
-        zone(.circle) {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Turn.allCases, id: \.self) { turn in
-                    let action = model.config[turn]
-                    HStack(spacing: 6) {
-                        Image(systemName: turn.symbol).frame(width: 16)
-                        Text(action.title).lineLimit(1)
-                    }
-                    .foregroundStyle(action.kind.tint.opacity(action.isReady ? 0.85 : 0.35))
-                }
+    private var corners: some View {
+        zone(.corners) {
+            VStack {
+                HStack { label(.topLeft); Spacer(minLength: 6); label(.topRight) }
+                Spacer()
+                HStack { label(.bottomLeft); Spacer(minLength: 6); label(.bottomRight) }
             }
-            .font(.system(size: 11, weight: .semibold))
+            .padding(.vertical, 5)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private var fingers: some View {
-        let contacts = model.contacts
-        return Canvas { context, size in
-            for contact in contacts {
-                let major = min(30, max(15, contact.major * 2.1))
-                let minor = min(26, max(13, contact.minor * 2.1))
-                var layer = context
-                layer.translateBy(x: contact.position.x * size.width, y: contact.position.y * size.height)
-                layer.rotate(by: .radians(-contact.angle))
-                let oval = Path(ellipseIn: CGRect(x: -major / 2, y: -minor / 2, width: major, height: minor))
-                layer.fill(oval, with: .color(.white.opacity(0.3)))
-                layer.stroke(oval, with: .color(.white), lineWidth: 1.5)
-            }
+    private func label(_ corner: Corner) -> some View {
+        let action = model.config[corner]
+        let icon = Image(systemName: corner.symbol).font(.system(size: 9, weight: .bold)).opacity(0.7)
+        return HStack(spacing: 4) {
+            if corner.isLeft { icon }
+            Text(action.title).lineLimit(1).truncationMode(.tail)
+            if !corner.isLeft { icon }
         }
-        .allowsHitTesting(false)
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(action.kind.tint.opacity(action.isReady ? 0.85 : 0.3))
     }
 }

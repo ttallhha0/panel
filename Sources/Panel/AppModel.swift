@@ -41,25 +41,46 @@ final class AppModel {
     }
     private(set) var levels: [Dial: Double] = [:]
     private(set) var muted = false
-    /// Ayar paneli açıkken trackpad üzerindeki parmaklar.
-    var contacts: [Contact] = []
     var permission = LoginWindow.permission
+    enum Tab { case gestures, tools }
+    /// Ayar panelinde açık olan bölüm.
+    var tab = Tab.gestures
+    /// Doğrudan yapıştırma izni.
+    var canPaste = AXIsProcessTrusted()
+    var canReadScreenshots = true
+    var showsPreview = ScreenshotWatcher.showsPreview {
+        didSet { if persistent, showsPreview != oldValue, showsPreview != ScreenshotWatcher.showsPreview { ScreenshotWatcher.showsPreview = showsPreview } }
+    }
+    var tools: ToolsConfig {
+        didSet { if tools != oldValue { save(); onToolsChange() } }
+    }
+    /// Yeni kısayol seçilirken var olanlar çalışmasın.
+    @ObservationIgnored let recorder = ShortcutRecorder()
+    @ObservationIgnored var onToolsChange: () -> Void = {}
+    @ObservationIgnored var clipboardCount: () -> Int = { 0 }
+    @ObservationIgnored var clearClipboard: () -> Void = {}
     /// Dosya seçme penceresi açıkken ayar paneli kapanmasın.
     @ObservationIgnored var isPicking = false
 
     @ObservationIgnored var onConfigChange: () -> Void = {}
     @ObservationIgnored private let persistent: Bool
     private static let key = "config"
+    private static let toolsKey = "tools"
 
     init(persistent: Bool = true) {
         self.persistent = persistent
-        let stored = persistent ? UserDefaults.standard.data(forKey: Self.key) : nil
-        config = stored.flatMap { try? JSONDecoder().decode(PanelConfig.self, from: $0) } ?? PanelConfig()
+        func stored<T: Decodable>(_ key: String) -> T? {
+            guard persistent else { return nil }
+            return UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+        }
+        config = stored(Self.key) ?? PanelConfig()
+        tools = stored(Self.toolsKey) ?? ToolsConfig()
     }
 
     private func save() {
         guard persistent else { return }
         UserDefaults.standard.set(try? JSONEncoder().encode(config), forKey: Self.key)
+        UserDefaults.standard.set(try? JSONEncoder().encode(tools), forKey: Self.toolsKey)
     }
 
     var needsPermission: Bool {

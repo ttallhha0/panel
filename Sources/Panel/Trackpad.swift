@@ -40,8 +40,7 @@ final class TrackpadReader {
                 let t = touches![i]
                 return Contact(
                     id: Int(device) * 1000 + Int(t.identifier),
-                    position: CGPoint(x: CGFloat(t.x), y: CGFloat(t.y)),
-                    major: CGFloat(t.major), minor: CGFloat(t.minor), angle: CGFloat(t.angle)
+                    position: CGPoint(x: CGFloat(t.x), y: CGFloat(t.y))
                 )
             }
             DispatchQueue.main.async {

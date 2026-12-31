@@ -9,8 +9,6 @@
 typedef struct {
     int32_t identifier;
     float x, y;          // 0...1, orijin sol ÜST
-    float major, minor;  // yaklaşık milimetre
-    float angle;         // radyan
 } PBTouch;
 
 typedef void (*PBFrameCallback)(int32_t device, const PBTouch *touches, int32_t count);
