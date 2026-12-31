@@ -103,6 +103,8 @@ Ayarların üstündeki **Araçlar** bölümünden açıp kapatırsın.
 
 "Ekle"ye bas, tuşları seç, ne yapacağını seç. Uygulama, site, dosya veya kestirme açabilir, yukarıdaki işlemlerden herhangi birini yapabilir. Örneğin ⌃⌥M Müzik'i, ⌃⌥Y YouTube'u açsın.
 
+Eklediklerin kapalı durur, yanında yalnızca sayısı görünür. Listeyi açmak için "Klavye kısayolları" başlığına tıkla.
+
 - Kısayol hangi uygulamada olursan ol çalışır ve o tuşları uygulamalardan alır. ⌃⌥ ile başlayan tuşları uygulamalar pek kullanmaz.
 - macOS'in kendi tuşları seçilemez. Tuş seçerken basınca bir şey değişmiyorsa o tuşları macOS veya başka bir uygulama kullanıyordur.
 - Mac'i kapatan, yeniden başlatan veya tüm uygulamaları kapatan kısayola arka arkaya iki kez basman gerekir.

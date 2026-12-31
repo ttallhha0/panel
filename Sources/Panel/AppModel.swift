@@ -45,6 +45,8 @@ final class AppModel {
     enum Tab { case gestures, tools }
     /// Ayar panelinde açık olan bölüm.
     var tab = Tab.gestures
+    /// Klavye kısayolları listesi kapalı durur, başlığına tıklanınca açılır. Ayarlar kapanınca yine kapanır.
+    var showsHotkeys = false
     /// Doğrudan yapıştırma izni.
     var canPaste = AXIsProcessTrusted()
     var canReadScreenshots = true

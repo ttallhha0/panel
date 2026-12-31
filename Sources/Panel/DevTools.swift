@@ -535,6 +535,8 @@ enum DevTools {
             hotkey("m", .init(.openApp, target: "/System/Applications/Music.app")), hotkey("y", .init(.openURL, target: "youtube.com")), hotkey("d", .init(.darkMode)),
         ]
         shoot(settings, nil, "\(folder)/araclar-dolu.png")
+        settings.showsHotkeys = true
+        shoot(settings, nil, "\(folder)/araclar-kisayollar.png")
         shoot(settings, nil, "\(folder)/kisayol.png", hotkey: settings.tools.hotkeys[0].id)
         let new = Hotkey(action: .init(.openApp))
         settings.tools.hotkeys.append(new)

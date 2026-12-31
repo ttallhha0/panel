@@ -103,6 +103,8 @@ Choose a shortcut under Tools first; Panel starts saving copies from then on. Pr
 
 Click "Add", press the keys you want, then choose what they do. A shortcut can open an app, website, file or shortcut from the Shortcuts app, or run any of the actions above. For example, ⌃⌥M could open Music and ⌃⌥Y could open YouTube.
 
+The list stays closed and shows only how many shortcuts you have. Click "Keyboard shortcuts" to open it.
+
 - A shortcut works in every app and takes those keys away from apps. Apps rarely use keys that start with ⌃⌥.
 - You can't choose keys that macOS uses. If nothing changes when you press keys while choosing, macOS or another app already uses them.
 - If a shortcut shuts down or restarts your Mac or quits all apps, you need to press it twice in a row.

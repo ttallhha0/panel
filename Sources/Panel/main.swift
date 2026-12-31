@@ -120,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func controlsClosed() {
         coordinator.controlsVisible = false
         coordinator.model.recorder.stop()
+        coordinator.model.showsHotkeys = false
         Focus.giveBack()
     }
 }

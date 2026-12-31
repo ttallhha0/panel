@@ -42,6 +42,7 @@ struct ControlsView: View {
                     self.hotkey = nil
                     model.recorder.stop()
                     model.tools.hotkeys.removeAll(where: \.isEmpty) // Eklenip hiç doldurulmayanlar.
+                    model.showsHotkeys = true // Eklenen ya da değişen kısayol dönünce görünsün.
                 }
             } else {
                 OverviewPage(model: model, open: { open = $0 }, openHotkey: { hotkey = $0 })

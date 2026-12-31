@@ -87,10 +87,27 @@ struct ToolsPage: View {
     }
 
     private var hotkeysCard: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Label(t("Klavye kısayolları", "Keyboard shortcuts"), systemImage: "keyboard").fontWeight(.medium)
-                Spacer()
+        let title = t("Klavye kısayolları", "Keyboard shortcuts"), count = model.tools.hotkeys.count
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 10) {
+                if count == 0 {
+                    Label(title, systemImage: "keyboard").fontWeight(.medium)
+                    Spacer()
+                } else {
+                    Button { model.showsHotkeys.toggle() } label: {
+                        HStack(spacing: 6) {
+                            Label(title, systemImage: "keyboard").fontWeight(.medium)
+                            Spacer()
+                            Text("\(count)").monospacedDigit().foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(model.showsHotkeys ? 90 : 0))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(title), \(count)")
+                    .accessibilityValue(model.showsHotkeys ? t("açık", "expanded") : t("kapalı", "collapsed"))
+                }
                 Button(t("Ekle", "Add")) {
                     let new = Hotkey(action: .init(.openApp))
                     model.tools.hotkeys.append(new)
@@ -98,9 +115,9 @@ struct ToolsPage: View {
                 }
                 .controlSize(.small)
             }
-            if model.tools.hotkeys.isEmpty {
+            if count == 0 {
                 Hint(t("İstediğin tuşlara uygulama, site veya başka bir işlem bağla.", "Give any keys an app, a website or another action."))
-            } else {
+            } else if model.showsHotkeys {
                 VStack(spacing: 0) {
                     ForEach(model.tools.hotkeys) { hotkey in HotkeyRow(hotkey: hotkey) { openHotkey(hotkey.id) } }
                 }
